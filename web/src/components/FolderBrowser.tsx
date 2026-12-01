@@ -203,7 +203,7 @@ export function FolderBrowser({
             <Input
               id="location-new-folder"
               type="text"
-              className="h-8 min-w-0 flex-1 text-sm"
+              className="h-8 min-w-0 flex-1 text-base md:text-sm"
               value={newFolderName}
               onChange={(event) => {
                 setNewFolderName(event.target.value)
