@@ -263,7 +263,7 @@ function CategoryDialogContent({ category, onClose }: { category?: Category; onC
                 value={prompt}
                 onChange={(event) => setPrompt(event.target.value)}
                 aria-describedby="category-ai-prompt-hint"
-                className="w-full resize-none rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+                className="w-full resize-none rounded-lg border border-input bg-transparent px-2.5 py-2 text-base outline-none md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
               />
               <p id="category-ai-prompt-hint" className="text-xs text-muted-foreground">
                 Describe the videos that belong in this category.

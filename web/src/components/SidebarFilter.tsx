@@ -30,7 +30,7 @@ export function SidebarFilter({ value, onChange, withCategories }: SidebarFilter
         }}
         aria-label={label}
         placeholder={withCategories ? 'Filter categories, channels…' : 'Filter channels, playlists…'}
-        className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+        className="min-w-0 flex-1 bg-transparent text-base text-foreground md:text-sm outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
       />
       {value !== '' && (
         <button

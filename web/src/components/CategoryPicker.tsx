@@ -121,7 +121,7 @@ export function CategoryPicker({ value, onChange }: CategoryPickerProps) {
         <Input
           aria-label="New category"
           placeholder="New category"
-          className="h-8 text-sm"
+          className="h-8 text-base md:text-sm"
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={handleKeyDown}
