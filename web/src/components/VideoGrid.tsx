@@ -102,7 +102,7 @@ export function VideoGrid({
                   <Link
                     to={videoPath}
                     className={cn(
-                      "line-clamp-2 text-sm leading-snug font-semibold no-underline after:absolute after:inset-0 after:content-[''] sm:text-[0.9375rem]",
+                      "line-clamp-2 text-sm leading-snug font-semibold wrap-anywhere no-underline after:absolute after:inset-0 after:content-[''] sm:text-[0.9375rem]",
                       video.watched ? 'text-muted-foreground' : 'text-foreground',
                     )}
                   >

@@ -68,7 +68,7 @@ export function VideoDetail({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-2">
-          <h3 className="font-heading text-lg leading-tight font-bold text-foreground md:text-[1.375rem]">
+          <h3 className="font-heading text-lg leading-tight font-bold wrap-anywhere text-foreground md:text-[1.375rem]">
             {video.title}
           </h3>
           <MetaLine video={video} source={source} episodeLabel={episodeLabel} />
