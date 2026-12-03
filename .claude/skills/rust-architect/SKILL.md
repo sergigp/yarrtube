@@ -237,6 +237,7 @@ Some of these are deliberate deviations from DDD/hexagonal orthodoxy, for conven
 - Port traits live in `infrastructure/`, not `domain/` (dependency direction inverted, traded for editing convenience).
 - Repositories have no typed error enums, everything is `anyhow::Error` until the domain service gives it meaning.
 - An idempotent "create" use case is two non-atomic port calls (`find` then `insert`), not one atomic upsert.
+- A number allocated from what's already taken (e.g. a channel episode's same-day index: max of the same channel and day, plus one) is one atomic repository write that returns the allocated value, not `find` + compute + `update`. Concurrent tasks would otherwise read the same max and record a permanent duplicate. Value rules (first of day, `+1`, validation) still live in the domain value object; the repository only does the atomic "max then write".
 - Orchestration lives in `domain/services/`, not a separate `application/` layer. The `application/` folder holds only adapters (HTTP, CLI, subscribers, tasks) that translate an external trigger into a domain call — business orchestration itself never lives there.
 
 If code looks like it violates textbook architecture in one of these ways, it's probably intentional. Ask before changing it.
