@@ -154,7 +154,8 @@ export function VideoListPane<T extends Video>({
                           : null
                       }
                       className={cn(
-                        'aspect-video w-28 rounded-lg object-cover',
+                        // `block`: the placeholder of a missing thumbnail is a span, sized only as a block.
+                        'block aspect-video w-28 rounded-lg object-cover',
                         video.watched && 'opacity-60',
                       )}
                     />
@@ -170,7 +171,7 @@ export function VideoListPane<T extends Video>({
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span
                       className={cn(
-                        'line-clamp-2 text-[0.8125rem] leading-snug font-semibold',
+                        'line-clamp-2 text-[0.8125rem] leading-snug font-semibold wrap-anywhere',
                         active
                           ? 'text-primary'
                           : video.watched

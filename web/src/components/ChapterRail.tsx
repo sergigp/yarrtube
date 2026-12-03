@@ -54,7 +54,7 @@ export function ChapterRail({ chapters, currentTime, onPick }: ChapterRailProps)
               <span className="text-xs text-muted-foreground tabular-nums">
                 {formatDuration(chapter.start_seconds)}
               </span>{' '}
-              <span className="line-clamp-2 text-sm leading-snug text-foreground">
+              <span className="line-clamp-2 text-sm leading-snug wrap-anywhere text-foreground">
                 {chapter.title}
               </span>
               {index === current && (
