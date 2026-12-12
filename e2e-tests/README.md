@@ -43,8 +43,9 @@ upgrade check is skipped).
 ## The fake YouTube
 
 The daemon in the container is pointed at a fake YouTube that serves one
-catalogue, `fake-youtube/catalogue.json`: playlists, a channel and their
-videos. Specs use them by name through `helpers/fakeYoutube.js`.
+catalogue, `fake-youtube/catalogue.json`: playlists, channels and their
+videos (a video may give when it was published relative to now, as
+`"publishedAgo": "20h"`, for specs about recency). Specs use them by name through `helpers/fakeYoutube.js`.
 
 - `fake-youtube/youtube-stub.js`: the YouTube Data API (playlists, their
   items, videos, channels by handle) plus the thumbnail and avatar images,

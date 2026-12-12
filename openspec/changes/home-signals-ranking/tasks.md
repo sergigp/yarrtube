@@ -30,8 +30,8 @@
 
 ## End to end
 
-- [ ] Fake YouTube publishes relative to now: a catalogue video may give its publish time as an offset (e.g. `"publishedAgo": "20h"`), resolved when served by `e2e-tests/fake-youtube/youtube-stub.js` and the stand-in `yt-dlp` alike; add a fixture channel with two videos published 3 and 4 days ago and one 20 hours ago. Done when the existing e2e suite still passes and the new channel's videos are recorded with those publish dates.
-- [ ] `e2e-tests/tests/homeRecommendations.spec.js`: `shows a fresh video of a watched channel first in New for you and records its impression and play` — add the fresh channel, report progress to the end for its two older videos (with plays from `channel`), open the home, assert the first "New for you" card and its reason, wait for the impression request and the play request after opening the card. Run with `scripts/run-tests.sh --e2e`.
+- [x] Fake YouTube publishes relative to now: a catalogue video may give its publish time as an offset (e.g. `"publishedAgo": "20h"`), resolved when served by `e2e-tests/fake-youtube/youtube-stub.js` and the stand-in `yt-dlp` alike; add a fixture channel with two videos published 3 and 4 days ago and one 20 hours ago. Done when the existing e2e suite still passes and the new channel's videos are recorded with those publish dates.
+- [x] `e2e-tests/tests/homeRecommendations.spec.js`: `shows a fresh video of a watched channel first in New for you and records its impression and play` — add the fresh channel, report progress to the end for its two older videos (with plays from `channel`), open the home, assert the first "New for you" card and its reason, wait for the impression request and the play request after opening the card. Run with `scripts/run-tests.sh --e2e`.
 
 ## Documentation
 

@@ -29,6 +29,7 @@ const ANNOUNCEMENTS_URL =
 
 const DEFAULT_PREFERENCES = {
   categories_enabled: true,
+  home_show_new_for_you: true,
   home_show_continue_watching: true,
   home_show_categories: true,
   home_show_quick_watches: true,
@@ -49,6 +50,7 @@ const DEFAULT_PREFERENCES = {
 /** The display preferences the released image (PUT only) takes. */
 const DISPLAY_PREFERENCES = [
   'categories_enabled',
+  'home_show_new_for_you',
   'home_show_continue_watching',
   'home_show_categories',
   'home_show_quick_watches',

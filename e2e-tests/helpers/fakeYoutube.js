@@ -26,3 +26,5 @@ export const PREMIERE_PLAYLIST = playlist('PLyarrtubeFixturePremiere')
 export const SEARCH_PLAYLISTS = CATALOGUE.playlists.filter((candidate) => candidate.id.startsWith('PLyarrtubeFixtureSearch'))
 /** Two videos, newest first. */
 export const CHANNEL = CATALOGUE.channels[0]
+/** Videos published 20 hours, 3 days and 4 days ago, newest first. */
+export const FRESH_CHANNEL = CATALOGUE.channels[1]

@@ -65,6 +65,10 @@ function toTemplate(pathname) {
   if (id === undefined || resource === 'llm' || resource === 'favorites' || ['preview', 'home', 'search', 'run-now'].includes(id)) {
     return pathname
   }
+  // `/api/home/visits` names a collection; only what follows it is a parameter.
+  if (resource === 'home') {
+    return rest.length > 0 ? ['', api, resource, id, '{id}', ...rest.slice(1)].join('/') : pathname
+  }
   if (resource === 'plex') {
     return id === 'syncs' && rest.length > 0 ? ['', api, resource, id, '{kind}'].join('/') : pathname
   }
