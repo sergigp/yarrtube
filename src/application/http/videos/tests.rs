@@ -9486,6 +9486,120 @@ async fn it_should_leave_fatigued_out_videos_out_of_continue_watching() {
     assert_eq!(home.continue_watching, ["kept"]);
 }
 
+#[tokio::test]
+async fn it_should_order_quick_watches_by_score() {
+    let db = TestDatabase::new();
+    follow(&db, "@liked");
+    publish_quick(&db, "@liked", "liked-older", 200);
+    publish_quick(&db, "@meh", "meh-newer", 190);
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(home.quick_watches, ["liked-older", "meh-newer"]);
+}
+
+#[tokio::test]
+async fn it_should_order_quick_watches_with_equal_scores_by_sync_time() {
+    let db = TestDatabase::new();
+    let published_at = watched_timestamp() - chrono::Duration::hours(18);
+    [("synced-first", 2), ("synced-last", 1)].map(|(youtube_id, hours_ago)| {
+        let synced_at = watched_timestamp() - chrono::Duration::hours(hours_ago);
+        let video = lasting(youtube_id, 600, synced_at);
+        save_published(&db, "@somechannel", &video, published_at);
+    });
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(home.quick_watches, ["synced-last", "synced-first"]);
+}
+
+#[tokio::test]
+async fn it_should_order_category_section_videos_by_score() {
+    let db = TestDatabase::new();
+    follow(&db, "@liked");
+    publish_quick(&db, "@liked", "liked-older", 200);
+    publish_quick(&db, "@meh", "meh-newer", 190);
+    let category = named_category("Chess", &[channel_member("@liked")]);
+    SqliteCategoryRepository::new(db.database())
+        .insert(&category)
+        .unwrap();
+    categorize_source(&db, &channel_member("@liked"), &[&category]);
+    categorize_source(&db, &channel_member("@meh"), &[&category]);
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(
+        home.categories
+            .into_iter()
+            .map(|(_, videos)| videos[..2].to_vec())
+            .collect::<Vec<_>>(),
+        [["liked-older", "meh-newer"]]
+    );
+}
+
+#[tokio::test]
+async fn it_should_not_count_fatigued_out_videos_when_ranking_categories() {
+    let db = TestDatabase::new();
+    (1..=3).for_each(|i| {
+        let video = publish_quick(&db, "@ignored", &format!("ignored{i}"), 18);
+        if i > 1 {
+            show_in_visits(&db, &video, 8);
+        }
+    });
+    publish_quick(&db, "@wanted", "wanted1", 18);
+    publish_quick(&db, "@wanted", "wanted2", 19);
+    categorize_channel(&db, "Art", "@ignored");
+    categorize_channel(&db, "Zoo", "@wanted");
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(
+        home.categories
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>(),
+        ["Zoo", "Art"]
+    );
+}
+
+#[tokio::test]
+async fn it_should_not_repeat_a_new_for_you_video_below() {
+    let db = TestDatabase::new();
+    follow(&db, "@followed");
+    publish_quick(&db, "@followed", "fresh", 18);
+    categorize_channel(&db, "Chess", "@followed");
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(
+        (
+            home.new_for_you,
+            home.quick_watches,
+            home.categories
+                .into_iter()
+                .flat_map(|(_, videos)| videos)
+                .chain(home.latest)
+                .filter(|id| id == "fresh")
+                .count()
+        ),
+        (vec!["fresh".to_string()], Vec::new(), 0)
+    );
+}
+
+#[tokio::test]
+async fn it_should_keep_latest_videos_chronological_whatever_their_score() {
+    let db = TestDatabase::new();
+    follow(&db, "@liked");
+    let older = watched_timestamp() - chrono::Duration::days(9);
+    let newer = watched_timestamp() - chrono::Duration::days(8);
+    save_published(&db, "@liked", &lasting("liked-older", 3600, older), older);
+    save_published(&db, "@meh", &lasting("meh-newer", 3600, newer), newer);
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(home.latest[..2], ["meh-newer", "liked-older"]);
+}
+
 async fn favorite(video_favoriter: VideoFavoriter, id: &str) -> Result<StatusCode, ApiError> {
     favorite_video(State(video_favoriter), Path(id.to_string())).await
 }
