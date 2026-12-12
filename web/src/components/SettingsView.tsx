@@ -7,6 +7,7 @@ const SECTIONS = [
   { path: 'general', label: 'General' },
   { path: 'ai', label: 'AI' },
   { path: 'plex', label: 'Plex' },
+  { path: 'home-insights', label: 'Home insights' },
 ] as const
 
 type SectionPath = (typeof SECTIONS)[number]['path']
@@ -23,6 +24,7 @@ export function SettingsView() {
     general: 'Home and categories',
     ai: aiStatus(preferences),
     plex: plexStatus(plex),
+    'home-insights': 'Hit rate and trends',
   }
   return (
     <div className="flex w-full flex-col gap-6 md:flex-row md:gap-10">

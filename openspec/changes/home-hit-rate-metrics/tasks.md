@@ -13,7 +13,7 @@
 - [x] Home insights page: `HomeInsightsView.test.tsx`' `shows this week's hit rate next to last week's`, `shows no data for a week without visits`, `shows not enough data for a week under 5 visits`, `shows the trend of 8 weeks oldest first`, `shows hits per row with the wildcard as something different`, `shows clicked cards numbered from 1`, with `web/src/lib/homeInsights.test.ts` (`weekRate`, `countsText`, `weekLabel`, `metricsRowName`), pass.
 - [x] Home insights measures and states: `shows the ignored share of new for you`, `shows the catch-up delay per source`, `says when no source was caught up`, `explains there is not enough data yet under 5 visits`, `shows a placeholder while loading`, `shows the error if loading fails`, with `homeInsights.test.ts` (`notEnoughDataText`, `ignoredText`, `formatDelay`), pass; the page uses the heading typeface and theme tokens only.
 - [x] Home insights in Settings: `SettingsView.test.tsx`' `opens home insights from the section nav` passes.
-- [ ] Wildcard card signals: `Home.test.tsx`' `records the wildcard card with the wildcard row`, `App.test.tsx`' `records a play from the wildcard card with the wildcard row`, with `newForYouReason.test.ts`' `newForYouRow` tests, pass.
+- [x] Wildcard card signals: `Home.test.tsx`' `records the wildcard card with the wildcard row`, `App.test.tsx`' `records a play from the wildcard card with the wildcard row`, with `newForYouReason.test.ts`' `newForYouRow` tests, pass.
 
 ## Adapters
 
