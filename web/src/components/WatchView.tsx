@@ -48,7 +48,7 @@ export function WatchView<T extends Video>({
 }: WatchViewProps<T>) {
   const { selectedVideo: video, autoplay, selectVideo } = selection
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null)
-  useWatchProgress(videoElement, video)
+  useWatchProgress(videoElement, video, null)
   const playbackSpeed = usePlaybackSpeed(videoElement, video?.id ?? null)
   const episode = (video && episodeOf?.(video)) ?? null
 

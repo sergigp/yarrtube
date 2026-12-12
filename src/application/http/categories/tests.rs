@@ -1,4 +1,5 @@
 use super::*;
+use crate::application::http::test_support::video_play_recorder;
 use crate::application::http::test_support::{
     categorization_resetter, video_category_assigner, video_category_editor,
 };
@@ -11,6 +12,7 @@ use crate::domain::playlist_video::PlaylistVideo;
 use crate::domain::services::{CategoryVideoCollector, VideoCategoryAssigner};
 use crate::domain::shared::{Quality, ReconcileInterval};
 use crate::domain::task::{ScheduledTask, Task, TaskStatus};
+use crate::domain::video::WatchedVia;
 use crate::domain::video::{StepState, Video, VideoId, YoutubeVideoId, video_fixtures};
 use crate::domain::video_category::{
     Verdict, VerdictAuthor, VideoCategories, VideoCategoriesChanged, VideoCategoryVerdict,
@@ -796,7 +798,7 @@ async fn it_should_count_distinct_unwatched_videos_per_category() {
     [
         downloaded_video("shared"),
         downloaded_video("playlist-only"),
-        downloaded_video("watched").mark_watched(fixed_timestamp()),
+        downloaded_video("watched").mark_watched(fixed_timestamp(), WatchedVia::Manual),
     ]
     .iter()
     .for_each(|video| {
@@ -3001,6 +3003,7 @@ async fn it_should_mark_a_category_watched() {
         Arc::new(FixedClock(watched_timestamp())),
         repository,
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
 
     let response = mark_watched(video_watch_state_updater, chess.id.as_str()).await;
@@ -3012,16 +3015,22 @@ async fn it_should_mark_a_category_watched() {
         [
             Some(Video {
                 version: 1,
-                ..channel_video.clone().mark_watched(watched_timestamp())
+                ..channel_video
+                    .clone()
+                    .mark_watched(watched_timestamp(), WatchedVia::Manual)
             }),
             Some(pending.clone()),
             Some(Video {
                 version: 1,
-                ..playlist_video.clone().mark_watched(watched_timestamp())
+                ..playlist_video
+                    .clone()
+                    .mark_watched(watched_timestamp(), WatchedVia::Manual)
             }),
             Some(Video {
                 version: 1,
-                ..copy_outside.clone().mark_watched(watched_timestamp())
+                ..copy_outside
+                    .clone()
+                    .mark_watched(watched_timestamp(), WatchedVia::Manual)
             }),
         ]
     );
@@ -3039,6 +3048,7 @@ async fn it_should_fail_to_mark_a_missing_category_watched() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
 
     let response = mark_watched(video_watch_state_updater, "missing").await;

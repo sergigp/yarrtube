@@ -6,15 +6,16 @@ use crate::domain::services::{
     CategoryUpdater, CategoryVideoCollector, CategoryViewSearcher, ChannelAvatarRestorer,
     ChannelCreator, ChannelDeleter, ChannelPreviewer, ChannelUpdater, ChannelVideoReconciler,
     ChannelViewSearcher, ChapterFetcher, DaemonHealthSearcher, DaemonHealthSearcherApi,
-    DirectorySearcher, InternalVideoReconciler, LlmServerSearcher, MetadataGenerator,
-    PlaylistCreator, PlaylistDeleter, PlaylistPreviewer, PlaylistUpdater, PlaylistVideoReconciler,
-    PlaylistViewSearcher, PlexEpisodeFinder, PlexFolderScanner, PlexLabelSyncer,
-    PlexLabelSyncerApi, PlexStatusSearcher, PlexSyncRequester, PlexWatchSyncer, PlexWatchSyncerApi,
-    PreferencesSearcher, PreferencesUpdater, QualityUpgrader, ShowFileWriter, ShowMover,
-    SubtitleFetcher, SubtitleReader, TaskRunNowRequester, TaskViewSearcher, ThumbnailFetcher,
-    VideoCategorizer, VideoCategoryAssigner, VideoCategoryChoiceSearcher, VideoCategoryEditor,
-    VideoDiscarder, VideoDownloader, VideoFavoriter, VideoFileDeleter, VideoOwnerFinder,
-    VideoReconciler, VideoRetrier, VideoSearcher, VideoSummarizer, VideoWatchStateUpdater,
+    DirectorySearcher, HomeSignalsReader, HomeVisitRecorder, InternalVideoReconciler,
+    LlmServerSearcher, MetadataGenerator, PlaylistCreator, PlaylistDeleter, PlaylistPreviewer,
+    PlaylistUpdater, PlaylistVideoReconciler, PlaylistViewSearcher, PlexEpisodeFinder,
+    PlexFolderScanner, PlexLabelSyncer, PlexLabelSyncerApi, PlexStatusSearcher, PlexSyncRequester,
+    PlexWatchSyncer, PlexWatchSyncerApi, PreferencesSearcher, PreferencesUpdater, QualityUpgrader,
+    ShowFileWriter, ShowMover, SubtitleFetcher, SubtitleReader, TaskRunNowRequester,
+    TaskViewSearcher, ThumbnailFetcher, VideoCategorizer, VideoCategoryAssigner,
+    VideoCategoryChoiceSearcher, VideoCategoryEditor, VideoDiscarder, VideoDownloader,
+    VideoFavoriter, VideoFileDeleter, VideoOwnerFinder, VideoPlayRecorder, VideoReconciler,
+    VideoRetrier, VideoSearcher, VideoSummarizer, VideoWatchStateUpdater,
 };
 use crate::domain::video::STAGING_DIRNAME;
 use crate::infrastructure::client::ytdlp_updater::{RealYtdlpUpdater, YtdlpUpdater, target_path};
@@ -583,6 +584,7 @@ fn api_services(
             category_video_collector(infrastructure),
             infrastructure.preferences_repository.clone(),
             infrastructure.video_summary_repository.clone(),
+            home_signals_reader(infrastructure),
         ),
         task_view_searcher: TaskViewSearcher::new(
             infrastructure.task_repository.clone(),
@@ -633,6 +635,14 @@ fn api_services(
         channel_video_reconciler: channel_video_reconciler(infrastructure),
         directory_searcher: DirectorySearcher::new(infrastructure.directory_repository.clone()),
         video_watch_state_updater: video_watch_state_updater(infrastructure),
+        home_visit_recorder: HomeVisitRecorder::new(
+            infrastructure.home_visit_repository.clone(),
+            infrastructure.home_impression_repository.clone(),
+            infrastructure.video_play_repository.clone(),
+            infrastructure.video_repository.clone(),
+            infrastructure.clock.clone(),
+        ),
+        video_play_recorder: video_play_recorder(infrastructure),
         subtitle_reader: SubtitleReader::new(
             infrastructure.video_repository.clone(),
             video_owner_finder(infrastructure),
@@ -848,6 +858,26 @@ fn video_watch_state_updater(infrastructure: &InfrastructureContainer) -> VideoW
         infrastructure.clock.clone(),
         infrastructure.category_repository.clone(),
         category_video_collector(infrastructure),
+        video_play_recorder(infrastructure),
+    )
+}
+
+fn video_play_recorder(infrastructure: &InfrastructureContainer) -> VideoPlayRecorder {
+    VideoPlayRecorder::new(
+        infrastructure.video_play_repository.clone(),
+        infrastructure.home_visit_repository.clone(),
+        infrastructure.video_repository.clone(),
+        infrastructure.clock.clone(),
+    )
+}
+
+fn home_signals_reader(infrastructure: &InfrastructureContainer) -> HomeSignalsReader {
+    HomeSignalsReader::new(
+        infrastructure.video_metadata_repository.clone(),
+        infrastructure.discarded_video_repository.clone(),
+        infrastructure.home_impression_repository.clone(),
+        infrastructure.home_visit_repository.clone(),
+        infrastructure.clock.clone(),
     )
 }
 

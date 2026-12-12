@@ -187,7 +187,7 @@ describe('PreferencesView', () => {
   })
 
   it('reloads cached home videos as soon as a preference is saved', async () => {
-    const emptyHome = { continue_watching: [], categories: [], quick_watches: [], latest: [] }
+    const emptyHome = { new_for_you: [], continue_watching: [], categories: [], quick_watches: [], latest: [] }
     const fetchMock = mockApi({
       'GET /api/preferences': aPreferences(),
       'PATCH /api/preferences': aPreferences({ home_show_quick_watches: false }),

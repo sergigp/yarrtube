@@ -71,6 +71,7 @@ struct StoredPreferences {
     home_show_categories: Option<bool>,
     home_show_quick_watches: Option<bool>,
     home_show_latest: Option<bool>,
+    home_show_new_for_you: Option<bool>,
     theme: Option<String>,
     ai_enabled: Option<bool>,
     ollama_url: Option<String>,
@@ -105,6 +106,7 @@ impl From<&Preferences> for StoredPreferences {
             home_show_categories: Some(preferences.home_show_categories),
             home_show_quick_watches: Some(preferences.home_show_quick_watches),
             home_show_latest: Some(preferences.home_show_latest),
+            home_show_new_for_you: Some(preferences.home_show_new_for_you),
             theme: Some(preferences.theme.as_str().to_string()),
             ai_enabled: Some(preferences.ai_enabled),
             ollama_url: preferences.ollama_url.as_ref().map(|url| url.to_string()),
@@ -175,6 +177,9 @@ impl From<StoredPreferences> for Preferences {
                 .home_show_quick_watches
                 .unwrap_or(defaults.home_show_quick_watches),
             home_show_latest: stored.home_show_latest.unwrap_or(defaults.home_show_latest),
+            home_show_new_for_you: stored
+                .home_show_new_for_you
+                .unwrap_or(defaults.home_show_new_for_you),
             // An unknown stored theme reads as the default rather than
             // failing every read of the preferences.
             theme: stored
@@ -292,6 +297,7 @@ mod tests {
             home_show_categories: true,
             home_show_quick_watches: true,
             home_show_latest: false,
+            home_show_new_for_you: false,
             theme: Theme::Dark,
             ..Preferences::default()
         };

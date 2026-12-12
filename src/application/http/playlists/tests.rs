@@ -1,4 +1,5 @@
 use super::*;
+use crate::application::http::test_support::video_play_recorder;
 use crate::application::http::test_support::{
     ai_verdict, named_category, user_verdict, video_category_editor,
 };
@@ -15,6 +16,7 @@ use crate::domain::preferences::SummaryModel;
 use crate::domain::preferences::{CategorizationSettings, Preferences, SummarySettings};
 use crate::domain::services::CategoryVideoCollector;
 use crate::domain::services::InternalVideoReconciler;
+use crate::domain::video::WatchedVia;
 
 use crate::domain::services::ShowFileWriter;
 
@@ -2194,7 +2196,7 @@ async fn it_should_count_unwatched_downloaded_videos_when_listing_playlists() {
         2,
     );
     video_repository
-        .update(&watched.mark_watched(fixed_timestamp()))
+        .update(&watched.mark_watched(fixed_timestamp(), WatchedVia::Manual))
         .unwrap();
     save_playlist_video(
         video_repository.as_ref(),
@@ -3624,6 +3626,7 @@ async fn it_should_mark_every_downloaded_playlist_video_watched() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
 
     let response = mark_watched(video_watch_state_updater, "PL1").await;
@@ -3634,16 +3637,16 @@ async fn it_should_mark_every_downloaded_playlist_video_watched() {
         vec![
             Video {
                 version: 1,
-                ..downloaded.mark_watched(watched_timestamp())
+                ..downloaded.mark_watched(watched_timestamp(), WatchedVia::Manual)
             },
             pending,
             Video {
                 version: 1,
-                ..shared.mark_watched(watched_timestamp())
+                ..shared.mark_watched(watched_timestamp(), WatchedVia::Manual)
             },
             Video {
                 version: 1,
-                ..channel_copy.mark_watched(watched_timestamp())
+                ..channel_copy.mark_watched(watched_timestamp(), WatchedVia::Manual)
             },
         ]
     );
@@ -3670,6 +3673,7 @@ async fn it_should_fail_to_mark_watched_a_missing_playlist() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
 
     let response = mark_watched(video_watch_state_updater, "PLmissing").await;
@@ -4987,6 +4991,7 @@ fn any_video_watch_state_updater() -> VideoWatchStateUpdater {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(unused_connection())),
         any_category_video_collector(),
+        video_play_recorder(unused_connection(), watched_timestamp()),
     )
 }
 

@@ -1,5 +1,6 @@
 use super::*;
 use crate::application::http::test_support::{ai_verdict, categorization_resetter, user_verdict};
+use crate::application::http::test_support::{home_signals_reader, video_play_recorder};
 use crate::domain::category::{Category, CategoryColor, CategoryMember, CategoryName};
 use crate::domain::channel::{Channel, VideoLimit};
 use crate::domain::channel_video::ChannelVideo;
@@ -11,6 +12,7 @@ use crate::domain::services::CategoryVideoCollector;
 use crate::domain::services::{VideoCategoryAssigner, VideoOwnerFinder};
 use crate::domain::shared::{Quality, ReconcileInterval};
 use crate::domain::task::{ScheduledTask, Task, TaskStatus};
+use crate::domain::video::WatchedVia;
 use crate::domain::video::{
     Chapters, Download, DownloadFailure, DownloadedQuality, EpisodeNumber, RetryAttempts,
     StepState, StepStatus, Subtitles, Thumbnail, Video, VideoChapter, VideoDiscarded, VideoId,
@@ -527,6 +529,7 @@ async fn it_should_list_playlist_videos() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -570,6 +573,7 @@ async fn it_should_include_the_episode_number_when_listing_playlist_videos() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -619,6 +623,7 @@ async fn it_should_include_the_episode_number_when_listing_channel_videos() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_channel(video_searcher, "@somechannel").await;
@@ -665,6 +670,7 @@ async fn it_should_include_the_video_id_when_listing_playlist_videos() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -710,6 +716,7 @@ async fn it_should_list_a_retrying_video_with_its_steps() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -766,6 +773,7 @@ async fn it_should_list_a_downloaded_video_with_a_failed_summary() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -825,6 +833,7 @@ async fn it_should_include_download_details_of_downloaded_videos() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -880,6 +889,7 @@ async fn it_should_include_the_sync_time_when_listing_videos() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -940,6 +950,7 @@ async fn it_should_include_the_metadata_when_listing_playlist_videos() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -990,6 +1001,7 @@ async fn it_should_include_the_chapters_when_listing_playlist_videos() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -1034,6 +1046,7 @@ async fn it_should_report_absent_metadata_when_listing_a_video_without_it() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -1088,6 +1101,7 @@ async fn it_should_list_playlist_videos_by_position() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -1116,7 +1130,7 @@ async fn it_should_include_watch_state_when_listing_playlist_videos() {
                 "Watched",
                 fixed_timestamp(),
             )
-            .mark_watched(watched_timestamp()),
+            .mark_watched(watched_timestamp(), WatchedVia::Manual),
             0,
         ),
         (
@@ -1156,6 +1170,7 @@ async fn it_should_include_watch_state_when_listing_playlist_videos() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -1194,6 +1209,7 @@ async fn it_should_list_no_videos_for_an_empty_playlist() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -1244,6 +1260,7 @@ async fn it_should_omit_excluded_videos_from_a_playlist() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -1271,6 +1288,7 @@ async fn it_should_fail_if_playlist_not_found() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL404").await;
@@ -1329,6 +1347,7 @@ async fn it_should_list_channel_videos_by_recency() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_channel(video_searcher, "@somechannel").await;
@@ -1386,6 +1405,7 @@ async fn it_should_list_unchecked_chapters_as_empty() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_channel(video_searcher, "@somechannel").await;
@@ -1444,6 +1464,7 @@ async fn it_should_include_the_metadata_when_listing_channel_videos() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_channel(video_searcher, "@somechannel").await;
@@ -1481,7 +1502,7 @@ async fn it_should_include_watch_state_when_listing_channel_videos() {
             "Watched",
             fixed_timestamp(),
         )
-        .mark_watched(watched_timestamp()),
+        .mark_watched(watched_timestamp(), WatchedVia::Manual),
         0,
     );
     save_channel_video(
@@ -1513,6 +1534,7 @@ async fn it_should_include_watch_state_when_listing_channel_videos() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_channel(video_searcher, "@somechannel").await;
@@ -1560,7 +1582,8 @@ async fn it_should_report_whether_listed_channel_videos_are_in_progress() {
         video_repository.as_ref(),
         channel_video_repository.as_ref(),
         "@somechannel",
-        &forty_minute_video_at("vid_watched", "Watched", 0).mark_watched(watched_timestamp()),
+        &forty_minute_video_at("vid_watched", "Watched", 0)
+            .mark_watched(watched_timestamp(), WatchedVia::Manual),
         2,
     );
     let video_searcher = VideoSearcher::new(
@@ -1575,6 +1598,7 @@ async fn it_should_report_whether_listed_channel_videos_are_in_progress() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_channel(video_searcher, "@somechannel").await;
@@ -1637,6 +1661,7 @@ async fn it_should_report_an_old_started_video_in_progress_when_listing_channel_
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = list_for_channel(video_searcher, "@somechannel").await;
@@ -1672,6 +1697,7 @@ async fn it_should_list_no_videos_for_an_empty_channel() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_channel(video_searcher, "@somechannel").await;
@@ -1726,6 +1752,7 @@ async fn it_should_omit_excluded_videos_from_a_channel() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_channel(video_searcher, "@somechannel").await;
@@ -1753,6 +1780,7 @@ async fn it_should_fail_if_channel_not_found() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_channel(video_searcher, "@missing").await;
@@ -1800,6 +1828,7 @@ async fn it_should_list_a_downloaded_video_under_latest_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -1844,6 +1873,7 @@ async fn it_should_include_the_video_id_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -1891,6 +1921,7 @@ async fn it_should_list_a_started_video_under_continue_watching_only_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -1933,6 +1964,7 @@ async fn it_should_list_a_short_video_under_quick_watches_only_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -1974,6 +2006,7 @@ async fn it_should_not_repeat_a_continue_watching_video_in_quick_watches_on_home
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2029,6 +2062,7 @@ async fn it_should_show_videos_left_out_of_a_full_section_further_down_on_home()
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2036,6 +2070,7 @@ async fn it_should_show_videos_left_out_of_a_full_section_further_down_on_home()
     assert_eq!(
         response,
         Ok(HomeResponse {
+            new_for_you: vec![],
             continue_watching: numbered_started_videos(0..6),
             categories: vec![],
             quick_watches: (1..7).rev().map(short_video_response).collect(),
@@ -2071,6 +2106,7 @@ async fn it_should_cap_latest_on_home_at_18() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2101,6 +2137,7 @@ async fn it_should_list_no_home_videos_if_nothing_downloaded() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2150,6 +2187,7 @@ async fn it_should_list_videos_from_playlists_and_channels_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2197,6 +2235,7 @@ async fn it_should_include_the_channel_source_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2266,6 +2305,7 @@ async fn it_should_include_the_publish_date_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2299,7 +2339,8 @@ async fn it_should_list_a_home_video_with_its_category() {
         video_repository.as_ref(),
         channel_video_repository.as_ref(),
         "@somechannel",
-        &downloaded_video("vid1", "My Video", None, 100).mark_watched(watched_timestamp()),
+        &downloaded_video("vid1", "My Video", None, 100)
+            .mark_watched(watched_timestamp(), WatchedVia::Manual),
         0,
     );
     let chess = named_category("Chess", &[channel_member("@somechannel")]);
@@ -2317,6 +2358,7 @@ async fn it_should_list_a_home_video_with_its_category() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2368,6 +2410,7 @@ async fn it_should_list_a_home_video_without_categories() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2398,7 +2441,8 @@ async fn it_should_order_home_video_categories_by_name() {
         video_repository.as_ref(),
         channel_video_repository.as_ref(),
         "@somechannel",
-        &downloaded_video("vid1", "My Video", None, 100).mark_watched(watched_timestamp()),
+        &downloaded_video("vid1", "My Video", None, 100)
+            .mark_watched(watched_timestamp(), WatchedVia::Manual),
         0,
     );
     let streams = named_category("Streams", &[channel_member("@somechannel")]);
@@ -2418,6 +2462,7 @@ async fn it_should_order_home_video_categories_by_name() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2455,8 +2500,8 @@ async fn it_should_include_categories_reached_through_another_source() {
             ..playlist("PL1")
         })
         .unwrap();
-    let shared =
-        downloaded_video("vid_shared", "Shared", None, 100).mark_watched(watched_timestamp());
+    let shared = downloaded_video("vid_shared", "Shared", None, 100)
+        .mark_watched(watched_timestamp(), WatchedVia::Manual);
     save_channel_video(
         video_repository.as_ref(),
         channel_video_repository.as_ref(),
@@ -2488,6 +2533,7 @@ async fn it_should_include_categories_reached_through_another_source() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2525,8 +2571,8 @@ async fn it_should_list_a_category_reached_by_two_members_once() {
             ..playlist("PL1")
         })
         .unwrap();
-    let shared =
-        downloaded_video("vid_shared", "Shared", None, 100).mark_watched(watched_timestamp());
+    let shared = downloaded_video("vid_shared", "Shared", None, 100)
+        .mark_watched(watched_timestamp(), WatchedVia::Manual);
     save_channel_video(
         video_repository.as_ref(),
         channel_video_repository.as_ref(),
@@ -2559,6 +2605,7 @@ async fn it_should_list_a_category_reached_by_two_members_once() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2603,6 +2650,7 @@ async fn it_should_include_the_playlist_source_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2637,7 +2685,8 @@ async fn it_should_include_whether_a_video_was_watched_on_home() {
         video_repository.as_ref(),
         playlist_video_repository.as_ref(),
         "PL1",
-        &downloaded_video("vid1", "My Video", None, 100).mark_watched(watched_timestamp()),
+        &downloaded_video("vid1", "My Video", None, 100)
+            .mark_watched(watched_timestamp(), WatchedVia::Manual),
     );
     let video_searcher = VideoSearcher::new(
         playlist_repository,
@@ -2651,6 +2700,7 @@ async fn it_should_include_whether_a_video_was_watched_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2705,6 +2755,7 @@ async fn it_should_list_a_latest_video_once_per_source_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2762,6 +2813,7 @@ async fn it_should_exclude_not_downloaded_videos_from_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2800,6 +2852,7 @@ async fn it_should_exclude_excluded_videos_from_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2845,6 +2898,7 @@ async fn it_should_leave_videos_of_a_playlist_excluded_from_home_out_of_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2890,6 +2944,7 @@ async fn it_should_show_a_video_of_an_excluded_playlist_through_another_source_o
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -2950,6 +3005,7 @@ async fn it_should_fill_home_with_shown_playlists_if_an_excluded_one_has_newer_v
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -3004,6 +3060,7 @@ async fn it_should_order_continue_watching_by_last_played_first_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -3069,6 +3126,7 @@ async fn it_should_continue_only_videos_played_within_a_week_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -3122,6 +3180,7 @@ async fn it_should_continue_only_videos_started_past_30_seconds_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -3174,6 +3233,7 @@ async fn it_should_continue_only_videos_started_past_20_percent_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -3222,6 +3282,7 @@ async fn it_should_continue_a_long_video_played_for_10_minutes_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -3286,6 +3347,7 @@ async fn it_should_not_continue_watched_or_never_played_videos_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -3352,6 +3414,7 @@ async fn it_should_list_a_continue_watching_video_once_from_the_channel_on_home(
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -3400,6 +3463,7 @@ async fn it_should_order_quick_watches_newest_first_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -3453,6 +3517,7 @@ async fn it_should_list_only_videos_under_15_minutes_as_quick_watches_on_home() 
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -3498,6 +3563,7 @@ async fn it_should_not_list_videos_without_duration_as_quick_watches_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -3526,7 +3592,8 @@ async fn it_should_not_list_watched_videos_as_quick_watches_on_home() {
         video_repository.as_ref(),
         playlist_video_repository.as_ref(),
         "PL1",
-        &video_lasting("vid_watched", "Watched", Some(600), 100).mark_watched(watched_timestamp()),
+        &video_lasting("vid_watched", "Watched", Some(600), 100)
+            .mark_watched(watched_timestamp(), WatchedVia::Manual),
     );
     let video_searcher = VideoSearcher::new(
         playlist_repository,
@@ -3540,6 +3607,7 @@ async fn it_should_not_list_watched_videos_as_quick_watches_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -3594,6 +3662,7 @@ async fn it_should_list_a_quick_watch_once_from_the_channel_on_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = home(video_searcher).await;
@@ -3667,6 +3736,7 @@ async fn it_should_search_videos_by_title_ignoring_case() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let responses = [
@@ -3711,6 +3781,7 @@ async fn it_should_not_fold_accents_when_searching_videos() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = search(video_searcher, Some("falcon")).await;
@@ -3755,6 +3826,7 @@ async fn it_should_find_a_video_tracked_twice_once_through_its_channel() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = search(video_searcher, Some("tactics")).await;
@@ -3802,6 +3874,7 @@ async fn it_should_not_find_videos_not_downloaded() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = search(video_searcher, Some("tactics")).await;
@@ -3841,6 +3914,7 @@ async fn it_should_find_videos_of_a_playlist_excluded_from_home() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = search(video_searcher, Some("tactics")).await;
@@ -3891,6 +3965,7 @@ async fn it_should_find_the_20_most_recently_synced_videos() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     );
 
     let response = search(video_searcher, Some("tactics")).await;
@@ -3927,6 +4002,7 @@ async fn it_should_record_playback_progress() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
     let request = progress_request(30);
 
@@ -3973,6 +4049,7 @@ async fn it_should_record_progress_on_every_copy_keeping_their_download_fields()
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
 
     let response =
@@ -4019,6 +4096,7 @@ async fn it_should_respond_watched_when_progress_reaches_the_watched_threshold()
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
     let request = progress_request(95);
 
@@ -4060,6 +4138,7 @@ async fn it_should_mark_the_video_watched_at_90_percent() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
     let request = progress_request(90);
 
@@ -4071,6 +4150,7 @@ async fn it_should_mark_the_video_watched_at_90_percent() {
         vec![Video {
             version: 1,
             watch: WatchState {
+                watched_via: None,
                 watched_at: Some(watched_timestamp()),
                 position: PlaybackPosition::start(),
                 last_played_at: Some(watched_timestamp())
@@ -4095,6 +4175,7 @@ async fn it_should_use_the_reported_duration_if_none_is_recorded() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
     let request = RecordProgressRequest {
         duration_seconds: Some(100),
@@ -4133,6 +4214,7 @@ async fn it_should_only_record_the_position_if_duration_is_unknown() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
     let request = progress_request(500);
 
@@ -4168,6 +4250,7 @@ async fn it_should_save_a_position_under_the_started_threshold() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
     let request = progress_request(300);
 
@@ -4179,6 +4262,7 @@ async fn it_should_save_a_position_under_the_started_threshold() {
         vec![Video {
             version: 1,
             watch: WatchState {
+                watched_via: None,
                 watched_at: None,
                 position: PlaybackPosition::new(300).unwrap(),
                 last_played_at: Some(watched_timestamp())
@@ -4192,7 +4276,8 @@ async fn it_should_save_a_position_under_the_started_threshold() {
 async fn it_should_keep_a_watched_video_watched_early_in_a_rewatch() {
     let db = TestDatabase::new();
     let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
-    let video = video_with_duration("vid1", Some(2400)).mark_watched(fixed_timestamp());
+    let video =
+        video_with_duration("vid1", Some(2400)).mark_watched(fixed_timestamp(), WatchedVia::Manual);
     video_repository.insert(&video).unwrap();
     let video_watch_state_updater = VideoWatchStateUpdater::new(
         video_repository.clone(),
@@ -4203,6 +4288,7 @@ async fn it_should_keep_a_watched_video_watched_early_in_a_rewatch() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
     let request = RecordProgressRequest {
         was_watched: Some(true),
@@ -4229,7 +4315,8 @@ async fn it_should_keep_a_watched_video_watched_early_in_a_rewatch() {
 async fn it_should_mark_a_watched_video_unwatched_once_a_rewatch_counts_as_started() {
     let db = TestDatabase::new();
     let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
-    let video = video_with_duration("vid1", Some(2400)).mark_watched(fixed_timestamp());
+    let video =
+        video_with_duration("vid1", Some(2400)).mark_watched(fixed_timestamp(), WatchedVia::Manual);
     video_repository.insert(&video).unwrap();
     let video_watch_state_updater = VideoWatchStateUpdater::new(
         video_repository.clone(),
@@ -4240,6 +4327,7 @@ async fn it_should_mark_a_watched_video_unwatched_once_a_rewatch_counts_as_start
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
     let request = RecordProgressRequest {
         was_watched: Some(true),
@@ -4254,6 +4342,7 @@ async fn it_should_mark_a_watched_video_unwatched_once_a_rewatch_counts_as_start
         vec![Video {
             version: 1,
             watch: WatchState {
+                watched_via: None,
                 watched_at: None,
                 position: PlaybackPosition::new(600).unwrap(),
                 last_played_at: Some(watched_timestamp())
@@ -4267,7 +4356,8 @@ async fn it_should_mark_a_watched_video_unwatched_once_a_rewatch_counts_as_start
 async fn it_should_keep_a_watched_video_watched_when_playing_on_past_90_percent() {
     let db = TestDatabase::new();
     let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
-    let video = video_with_duration("vid1", Some(100)).mark_watched(fixed_timestamp());
+    let video =
+        video_with_duration("vid1", Some(100)).mark_watched(fixed_timestamp(), WatchedVia::Manual);
     video_repository.insert(&video).unwrap();
     let video_watch_state_updater = VideoWatchStateUpdater::new(
         video_repository.clone(),
@@ -4278,6 +4368,7 @@ async fn it_should_keep_a_watched_video_watched_when_playing_on_past_90_percent(
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
     let request = RecordProgressRequest {
         was_watched: Some(true),
@@ -4304,7 +4395,8 @@ async fn it_should_keep_a_watched_video_watched_when_playing_on_past_90_percent(
 async fn it_should_keep_a_watched_video_watched_when_a_rewatch_reaches_90_percent() {
     let db = TestDatabase::new();
     let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
-    let video = video_with_duration("vid1", Some(100)).mark_watched(fixed_timestamp());
+    let video =
+        video_with_duration("vid1", Some(100)).mark_watched(fixed_timestamp(), WatchedVia::Manual);
     video_repository.insert(&video).unwrap();
     let video_watch_state_updater = VideoWatchStateUpdater::new(
         video_repository.clone(),
@@ -4315,6 +4407,7 @@ async fn it_should_keep_a_watched_video_watched_when_a_rewatch_reaches_90_percen
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
     let request = RecordProgressRequest {
         was_watched: Some(true),
@@ -4376,6 +4469,7 @@ async fn it_should_record_the_last_played_time_on_every_copy() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
     let request = progress_request(40);
 
@@ -4411,7 +4505,8 @@ async fn it_should_record_the_last_played_time_on_every_copy() {
 async fn it_should_record_the_last_played_time_even_if_the_watch_state_is_unchanged() {
     let db = TestDatabase::new();
     let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
-    let video = video_with_duration("vid1", Some(100)).mark_watched(fixed_timestamp());
+    let video =
+        video_with_duration("vid1", Some(100)).mark_watched(fixed_timestamp(), WatchedVia::Manual);
     video_repository.insert(&video).unwrap();
     let video_watch_state_updater = VideoWatchStateUpdater::new(
         video_repository.clone(),
@@ -4422,6 +4517,7 @@ async fn it_should_record_the_last_played_time_even_if_the_watch_state_is_unchan
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
     let request = RecordProgressRequest {
         was_watched: Some(true),
@@ -4448,7 +4544,8 @@ async fn it_should_record_the_last_played_time_even_if_the_watch_state_is_unchan
 async fn it_should_ignore_a_stale_progress_report_on_a_video_marked_watched() {
     let db = TestDatabase::new();
     let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
-    let video = video_with_duration("vid1", Some(100)).mark_watched(fixed_timestamp());
+    let video =
+        video_with_duration("vid1", Some(100)).mark_watched(fixed_timestamp(), WatchedVia::Manual);
     video_repository.insert(&video).unwrap();
     let video_watch_state_updater = VideoWatchStateUpdater::new(
         video_repository.clone(),
@@ -4459,6 +4556,7 @@ async fn it_should_ignore_a_stale_progress_report_on_a_video_marked_watched() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
     let request = RecordProgressRequest {
         was_watched: Some(false),
@@ -4492,6 +4590,7 @@ async fn it_should_fail_to_record_progress_of_an_unknown_video() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
     let request = progress_request(30);
 
@@ -4587,6 +4686,7 @@ async fn it_should_mark_a_video_watched() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
 
     let response = mark_watched(video_watch_state_updater, "rec-vid1").await;
@@ -4645,6 +4745,7 @@ async fn it_should_mark_every_copy_of_a_video_watched() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
 
     let response = mark_watched(video_watch_state_updater, "rec-vid1").await;
@@ -4688,6 +4789,7 @@ async fn it_should_not_change_the_last_played_time_when_marking_a_video_watched(
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
 
     let response = mark_watched(video_watch_state_updater, "rec-vid1").await;
@@ -4698,6 +4800,7 @@ async fn it_should_not_change_the_last_played_time_when_marking_a_video_watched(
         vec![Video {
             version: 1,
             watch: WatchState {
+                watched_via: None,
                 watched_at: Some(watched_timestamp()),
                 position: PlaybackPosition::start(),
                 last_played_at: Some(fixed_timestamp())
@@ -4711,7 +4814,8 @@ async fn it_should_not_change_the_last_played_time_when_marking_a_video_watched(
 async fn it_should_leave_an_already_watched_video_unchanged_when_marking_it_watched() {
     let db = TestDatabase::new();
     let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
-    let video = video_with_duration("vid1", Some(100)).mark_watched(fixed_timestamp());
+    let video =
+        video_with_duration("vid1", Some(100)).mark_watched(fixed_timestamp(), WatchedVia::Manual);
     video_repository.insert(&video).unwrap();
     let video_watch_state_updater = VideoWatchStateUpdater::new(
         video_repository.clone(),
@@ -4722,6 +4826,7 @@ async fn it_should_leave_an_already_watched_video_unchanged_when_marking_it_watc
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
 
     let response = mark_watched(video_watch_state_updater, "rec-vid1").await;
@@ -4749,6 +4854,7 @@ async fn it_should_fail_to_mark_watched_a_video_not_downloaded() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
 
     let response = mark_watched(video_watch_state_updater, "rec-vid1").await;
@@ -4775,6 +4881,7 @@ async fn it_should_fail_to_mark_watched_an_unknown_video() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
 
     let response = mark_watched(video_watch_state_updater, "x").await;
@@ -5028,6 +5135,7 @@ async fn it_should_include_the_subtitle_language_when_listing_videos() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -5114,7 +5222,8 @@ async fn it_should_list_no_category_sections_if_nothing_pending_on_home() {
         &video_repository,
         &channel_video_repository,
         "@somechannel",
-        &downloaded_video("vid1", "Seen", None, 100).mark_watched(watched_timestamp()),
+        &downloaded_video("vid1", "Seen", None, 100)
+            .mark_watched(watched_timestamp(), WatchedVia::Manual),
         0,
     );
     let chess = named_category("Chess", &[channel_member("@somechannel")]);
@@ -5816,6 +5925,7 @@ async fn it_should_list_videos_for_a_category() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_category(video_searcher, chess.id.as_str()).await;
@@ -5896,6 +6006,7 @@ async fn it_should_list_category_videos_with_their_categories() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_category(video_searcher, chess.id.as_str()).await;
@@ -5951,6 +6062,7 @@ async fn it_should_list_a_shared_video_once_from_the_channel() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_category(video_searcher, chess.id.as_str()).await;
@@ -6003,6 +6115,7 @@ async fn it_should_list_a_shared_video_once_from_the_first_member() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_category(video_searcher, chess.id.as_str()).await;
@@ -6068,6 +6181,7 @@ async fn it_should_list_a_shared_video_once_from_a_member_before_a_former_member
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_category(video_searcher, chess.id.as_str()).await;
@@ -6125,6 +6239,7 @@ async fn it_should_list_the_videos_of_former_members_from_their_own_source() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_category(video_searcher, chess.id.as_str()).await;
@@ -6193,6 +6308,7 @@ async fn it_should_list_only_downloaded_videos_for_a_category() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_category(video_searcher, chess.id.as_str()).await;
@@ -6442,6 +6558,7 @@ async fn it_should_list_videos_of_a_playlist_excluded_from_home_for_a_category()
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_category(video_searcher, chess.id.as_str()).await;
@@ -6487,6 +6604,7 @@ async fn it_should_list_category_videos_with_their_playback_fields() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_category(video_searcher, chess.id.as_str()).await;
@@ -6539,6 +6657,7 @@ async fn it_should_include_the_chapters_when_listing_category_videos() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_category(video_searcher, chess.id.as_str()).await;
@@ -6603,6 +6722,7 @@ async fn it_should_list_category_videos_with_their_metadata() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_category(video_searcher, chess.id.as_str()).await;
@@ -6672,6 +6792,7 @@ async fn it_should_list_category_videos_newest_published_first() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_category(video_searcher, chess.id.as_str()).await;
@@ -6720,6 +6841,7 @@ async fn it_should_list_category_videos_without_metadata_as_absent() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_category(video_searcher, chess.id.as_str()).await;
@@ -6773,6 +6895,7 @@ async fn it_should_list_no_videos_for_a_category_without_members() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_category(video_searcher, chess.id.as_str()).await;
@@ -6795,6 +6918,7 @@ async fn it_should_fail_to_list_videos_for_a_missing_category() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_category(video_searcher, "missing").await;
@@ -8022,6 +8146,7 @@ async fn it_should_omit_discarded_videos_from_a_channel_list() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_channel(video_searcher, "@somechannel").await;
@@ -8075,6 +8200,7 @@ async fn it_should_omit_discarded_videos_from_a_playlist_list() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_playlist(video_searcher, "PL1").await;
@@ -8512,6 +8638,7 @@ async fn it_should_report_favorite_and_kept_in_a_channel_list() {
         category_video_collector(&db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), fixed_timestamp()),
     );
 
     let response = list_for_channel(video_searcher, "@somechannel").await;
@@ -8928,6 +9055,7 @@ fn any_video_searcher() -> VideoSearcher {
         any_category_video_collector(),
         Arc::new(SqlitePreferencesRepository::new(unused_connection())),
         Arc::new(SqliteVideoSummaryRepository::new(unused_connection())),
+        home_signals_reader(unused_connection(), fixed_timestamp()),
     )
 }
 
@@ -8943,6 +9071,7 @@ fn any_video_watch_state_updater() -> VideoWatchStateUpdater {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(unused_connection())),
         any_category_video_collector(),
+        video_play_recorder(unused_connection(), watched_timestamp()),
     )
 }
 
@@ -9120,6 +9249,7 @@ fn short_video_response(i: i64) -> HomeVideoResponse {
 
 fn empty_home() -> HomeResponse {
     HomeResponse {
+        new_for_you: vec![],
         continue_watching: vec![],
         categories: vec![],
         quick_watches: vec![],
@@ -9428,6 +9558,7 @@ fn home_video_searcher(db: &TestDatabase) -> VideoSearcher {
         category_video_collector(db),
         Arc::new(SqlitePreferencesRepository::new(db.database())),
         Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), watched_timestamp()),
     )
 }
 
@@ -9615,6 +9746,7 @@ fn published_timestamp() -> DateTime<Utc> {
 
 fn progress_request(position_seconds: i64) -> RecordProgressRequest {
     RecordProgressRequest {
+        play_id: None,
         position_seconds: Some(position_seconds),
         duration_seconds: None,
         was_watched: Some(false),

@@ -1,5 +1,10 @@
 use super::error::ApiError;
 
+pub const MISSING_VIDEO_ID: &str = "video_id is required";
+pub const MISSING_ROW: &str = "row is required";
+pub const MISSING_ROW_POSITION: &str = "position is required";
+pub const MISSING_ORIGIN: &str = "origin is required";
+pub const MISSING_HOME_VISIT: &str = "visit_id is required for a play from the home";
 pub const MISSING_QUALITY: &str = "Quality must be one of \"high\", \"mid\", or \"low\" (missing)";
 pub const MISSING_SUMMARIES: &str = "Summaries setting must be true or false (missing)";
 pub const MISSING_CATEGORIZATION: &str = "Categorization setting must be true or false (missing)";

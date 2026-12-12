@@ -3834,6 +3834,7 @@ fn record_watch_state_meanwhile(video_repository: &SqliteVideoRepository, id: &V
 fn with_watch_state_recorded_meanwhile(video: Video) -> Video {
     Video {
         watch: WatchState {
+            watched_via: None,
             watched_at: Some(watched_timestamp()),
             position: PlaybackPosition::new(42).unwrap(),
             last_played_at: Some(watched_timestamp()),

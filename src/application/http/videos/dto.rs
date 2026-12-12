@@ -1,8 +1,11 @@
+use crate::domain::recommendation::NewForYouReason;
 use crate::domain::video::{
-    CategoryVideoView, Download, HomeCategorySection, HomeVideoView, HomeVideos, StepState,
-    StepStatus, Video, VideoChapter, VideoSource, VideoStatus, VideoView,
+    CategoryVideoView, Download, HomeCategorySection, HomeVideoView, HomeVideos,
+    NewForYouVideoView, StepState, StepStatus, Video, VideoChapter, VideoSource, VideoStatus,
+    VideoView,
 };
 use crate::domain::video_category::{VideoCategoryChoice, VideoCategoryChoices};
+use crate::domain::video_play::VideoPlay;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +19,35 @@ pub struct RecordProgressRequest {
     pub duration_seconds: Option<i64>,
     #[serde(default)]
     pub was_watched: Option<bool>,
+    #[serde(default)]
+    pub play_id: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct StartPlayRequest {
+    #[serde(default)]
+    pub origin: Option<String>,
+    #[serde(default)]
+    pub visit_id: Option<i64>,
+    #[serde(default)]
+    pub row: Option<String>,
+    #[serde(default)]
+    pub position: Option<i64>,
+    #[serde(default)]
+    pub category_id: Option<String>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct StartPlayResponse {
+    pub id: i64,
+}
+
+impl From<VideoPlay> for StartPlayResponse {
+    fn from(play: VideoPlay) -> Self {
+        Self {
+            id: play.id.value(),
+        }
+    }
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -343,6 +375,7 @@ impl From<CategoryVideoView> for CategoryVideoResponse {
 
 #[derive(Debug, Serialize, PartialEq)]
 pub struct HomeResponse {
+    pub new_for_you: Vec<NewForYouVideoResponse>,
     pub continue_watching: Vec<HomeVideoResponse>,
     pub categories: Vec<HomeCategorySectionResponse>,
     pub quick_watches: Vec<HomeVideoResponse>,
@@ -352,6 +385,11 @@ pub struct HomeResponse {
 impl From<HomeVideos> for HomeResponse {
     fn from(home: HomeVideos) -> Self {
         Self {
+            new_for_you: home
+                .new_for_you
+                .into_iter()
+                .map(NewForYouVideoResponse::from)
+                .collect(),
             continue_watching: cards(home.continue_watching),
             categories: home.categories.into_iter().map(Into::into).collect(),
             quick_watches: cards(home.quick_watches),
@@ -430,6 +468,70 @@ impl From<VideoCategoryChoices> for VideoCategoriesResponse {
                 .into_iter()
                 .map(VideoCategoryChoiceResponse::from)
                 .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct NewForYouReasonResponse {
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub watched_share: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct NewForYouVideoResponse {
+    pub id: String,
+    pub youtube_id: String,
+    pub title: String,
+    pub thumbnail_filename: Option<String>,
+    pub duration_seconds: Option<i64>,
+    pub watched: bool,
+    pub position_seconds: i64,
+    pub in_progress: bool,
+    pub published_at: Option<DateTime<Utc>>,
+    pub source: HomeVideoSourceResponse,
+    pub category_ids: Vec<String>,
+    pub favorite: bool,
+    pub reason: NewForYouReasonResponse,
+}
+
+impl From<NewForYouReason> for NewForYouReasonResponse {
+    fn from(reason: NewForYouReason) -> Self {
+        let (kind, watched_share) = match reason {
+            NewForYouReason::HighAffinity {
+                watched_share_percent,
+            } => (
+                "high_affinity",
+                Some(f64::from(watched_share_percent) / 100.0),
+            ),
+            NewForYouReason::FreshFromFollowed => ("fresh_from_followed", None),
+            NewForYouReason::Wildcard => ("wildcard", None),
+        };
+        Self {
+            kind: kind.to_string(),
+            watched_share,
+        }
+    }
+}
+
+impl From<NewForYouVideoView> for NewForYouVideoResponse {
+    fn from(view: NewForYouVideoView) -> Self {
+        let card = HomeVideoResponse::from(view.video);
+        Self {
+            reason: NewForYouReasonResponse::from(view.reason),
+            id: card.id,
+            youtube_id: card.youtube_id,
+            title: card.title,
+            thumbnail_filename: card.thumbnail_filename,
+            duration_seconds: card.duration_seconds,
+            watched: card.watched,
+            position_seconds: card.position_seconds,
+            in_progress: card.in_progress,
+            published_at: card.published_at,
+            source: card.source,
+            category_ids: card.category_ids,
+            favorite: card.favorite,
         }
     }
 }

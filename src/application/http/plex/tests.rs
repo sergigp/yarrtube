@@ -1,4 +1,5 @@
 use super::*;
+use crate::application::http::test_support::video_play_recorder;
 use crate::domain::plex_status::{PlexSyncKind, PlexSyncOutcome, PlexSyncRun};
 use crate::domain::services::{
     CategoryVideoCollector, PlexEpisodeFinder, PlexLabelSyncer, PlexWatchSyncer, VideoOwnerFinder,
@@ -341,6 +342,7 @@ fn watch_syncer(db: &TestDatabase, task_repository: Arc<SqliteTaskRepository>) -
                 Arc::new(SqliteVideoRepository::new(db.database())),
                 Arc::new(SqliteVideoCategoriesRepository::new(db.database())),
             ),
+            video_play_recorder(db.database(), clock.0),
         ),
         task_repository,
         Arc::new(SqlitePlexSyncRunRepository::new(db.database())),

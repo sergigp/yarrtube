@@ -2,15 +2,19 @@ pub mod dto;
 
 use super::blocking::run_blocking;
 use super::error::ApiError;
-use super::validation::{MISSING_POSITION, MISSING_SEARCH_TEXT, MISSING_WAS_WATCHED, required};
+use super::validation::{
+    MISSING_HOME_VISIT, MISSING_ORIGIN, MISSING_POSITION, MISSING_ROW, MISSING_ROW_POSITION,
+    MISSING_SEARCH_TEXT, MISSING_WAS_WATCHED, required,
+};
 use crate::domain::category::CategoryId;
 use crate::domain::channel::ChannelHandle;
+use crate::domain::home_visit::{HomeRow, HomeSpot, HomeVisitId, RowPosition};
 use crate::domain::playlist::PlaylistId;
 use crate::domain::services::{
     SubtitleReader, SubtitleReaderApi, VideoCategoryChoiceSearcher, VideoCategoryChoiceSearcherApi,
     VideoCategoryEditor, VideoCategoryEditorApi, VideoDiscarder, VideoDiscarderApi, VideoFavoriter,
-    VideoFavoriterApi, VideoRetrier, VideoRetrierApi, VideoSearcher, VideoSearcherApi,
-    VideoWatchStateUpdater, VideoWatchStateUpdaterApi,
+    VideoFavoriterApi, VideoPlayRecorder, VideoPlayRecorderApi, VideoRetrier, VideoRetrierApi,
+    VideoSearcher, VideoSearcherApi, VideoWatchStateUpdater, VideoWatchStateUpdaterApi,
 };
 use crate::domain::video::{
     DiscardVideoError, FavoriteVideoError, HomeLimits, ListVideosError, PlaybackPosition,
@@ -18,6 +22,7 @@ use crate::domain::video::{
     VideoDuration, VideoId, VideoSearchText, WebVtt,
 };
 use crate::domain::video_category::EditVideoCategoriesError;
+use crate::domain::video_play::{PlayOrigin, RecordPlayError, VideoPlayId};
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -25,7 +30,7 @@ use axum::http::header::{CONTENT_TYPE, HeaderName};
 use dto::{
     CategoryVideoResponse, HomeResponse, HomeVideoResponse, INVALID_BELONGS, RecordProgressRequest,
     RecordProgressResponse, SearchVideosQuery, SearchVideosResponse, SetVideoCategoryRequest,
-    VideoCategoriesResponse, VideoResponse,
+    StartPlayRequest, StartPlayResponse, VideoCategoriesResponse, VideoResponse,
 };
 
 /// A WebVTT body with its content type header.
@@ -36,6 +41,7 @@ const VTT_CONTENT_TYPE: &str = "text/vtt; charset=utf-8";
 const SEARCH_LIMIT: usize = 20;
 
 const HOME_LIMITS: HomeLimits = HomeLimits {
+    new_for_you: 8,
     continue_watching: 6,
     category_sections: 3,
     category_videos: 6,
@@ -120,13 +126,38 @@ pub async fn record_video_progress(
         .transpose()?;
     let was_watched = required(request.was_watched, MISSING_WAS_WATCHED)?;
 
+    // A play_id that can name no play is ignored, like an unknown one.
+    let play = request.play_id.and_then(|id| VideoPlayId::new(id).ok());
+
     let watched = run_blocking(move || {
-        video_watch_state_updater.update(&id, position, reported_duration, was_watched)
+        video_watch_state_updater.update(&id, position, reported_duration, was_watched, play)
     })
     .await?
     .map_err(update_watch_state_error)?;
 
     Ok(Json(RecordProgressResponse { watched }))
+}
+
+pub async fn start_video_play(
+    State(video_play_recorder): State<VideoPlayRecorder>,
+    Path(id): Path<String>,
+    Json(request): Json<StartPlayRequest>,
+) -> Result<(StatusCode, Json<StartPlayResponse>), ApiError> {
+    let id = VideoId::new(id)?;
+    let kind = required(request.origin.clone(), MISSING_ORIGIN)?;
+    let spot = home_spot(&kind, request)?;
+    let origin = PlayOrigin::new(&kind, spot)?;
+
+    let play = run_blocking(move || video_play_recorder.start(&id, origin))
+        .await?
+        .map_err(|error| match error {
+            e @ (RecordPlayError::VideoNotFound(_) | RecordPlayError::VisitNotFound(_)) => {
+                ApiError::new(StatusCode::NOT_FOUND, e)
+            }
+            e @ RecordPlayError::Repository(_) => ApiError::internal(e),
+        })?;
+
+    Ok((StatusCode::CREATED, Json(StartPlayResponse::from(play))))
 }
 
 pub async fn mark_video_watched(
@@ -308,6 +339,22 @@ pub fn restore_discarded_videos_error(error: RestoreDiscardedVideosError) -> Api
         }
         e @ RestoreDiscardedVideosError::Repository(_) => ApiError::internal(e),
     }
+}
+
+/// The home card a play started from; `None` for any other origin.
+fn home_spot(kind: &str, request: StartPlayRequest) -> Result<Option<HomeSpot>, ApiError> {
+    if kind != "home" {
+        return Ok(None);
+    }
+    let visit_id = HomeVisitId::new(required(request.visit_id, MISSING_HOME_VISIT)?)?;
+    let category_id = request.category_id.map(CategoryId::new).transpose()?;
+    let row = HomeRow::new(&required(request.row, MISSING_ROW)?, category_id)?;
+    let position = RowPosition::new(required(request.position, MISSING_ROW_POSITION)?)?;
+    Ok(Some(HomeSpot {
+        visit_id,
+        row,
+        position,
+    }))
 }
 
 /// Maps a failed favorite or unfavorite, the same for both routes.

@@ -194,8 +194,40 @@ export interface HomeCategorySection {
   videos: HomeVideo[]
 }
 
+/** Why a "New for you" card is there. `watched_share` is 0..1. */
+export type NewForYouReason =
+  | { kind: 'high_affinity'; watched_share: number }
+  | { kind: 'fresh_from_followed' }
+  | { kind: 'wildcard' }
+
+export interface NewForYouVideo extends HomeVideo {
+  reason: NewForYouReason
+}
+
+export type HomeRow = 'new_for_you' | 'continue_watching' | 'category' | 'quick_watches' | 'latest'
+
+/** Where a card sat in a home visit; `category_id` only on the `category` row. */
+export interface HomeSpot {
+  visit_id: number
+  row: HomeRow
+  position: number
+  category_id?: string
+}
+
+/** Where a play started from. */
+export type PlayOrigin =
+  | ({ origin: 'home' } & HomeSpot)
+  | { origin: 'channel' | 'playlist' | 'category' | 'search' | 'favorites' | 'queue' }
+
+/** Response of `POST /api/home/visits`. */
+export interface HomeVisit {
+  id: number
+  started_at: string
+}
+
 /** Response of `GET /api/videos/home`. */
 export interface HomeVideos {
+  new_for_you: NewForYouVideo[]
   continue_watching: HomeVideo[]
   categories: HomeCategorySection[]
   quick_watches: HomeVideo[]
@@ -257,6 +289,8 @@ export interface VideoProgress {
   duration_seconds?: number
   /** Whether the video was watched when the current playback session began. */
   was_watched: boolean
+  /** The play this report belongs to, once recorded. */
+  play_id?: number
 }
 
 /** Response of `POST /api/videos/:id/progress`. */
@@ -346,6 +380,7 @@ export interface Preferences {
   home_show_categories: boolean
   home_show_quick_watches: boolean
   home_show_latest: boolean
+  home_show_new_for_you: boolean
   theme: 'light' | 'dark'
   ai_enabled: boolean
   ollama_url: string | null

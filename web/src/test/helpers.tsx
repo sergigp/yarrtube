@@ -16,6 +16,7 @@ import type {
   CreatedCategory,
   HomeCategorySection,
   HomeVideo,
+  NewForYouVideo,
   AnthropicModel,
   AnthropicServer,
   OllamaServer,
@@ -268,6 +269,10 @@ export function aCategoryVideo(overrides: Partial<CategoryVideo> = {}): Category
   }
 }
 
+export function aNewForYouVideo(overrides: Partial<NewForYouVideo> = {}): NewForYouVideo {
+  return { ...aHomeVideo(), reason: { kind: 'fresh_from_followed' }, ...overrides }
+}
+
 export function aVideoCategoryChoice(
   overrides: Partial<VideoCategoryChoice> = {},
 ): VideoCategoryChoice {
@@ -380,6 +385,7 @@ export function aPreferences(overrides: Partial<Preferences> = {}): Preferences 
     home_show_categories: true,
     home_show_quick_watches: true,
     home_show_latest: true,
+    home_show_new_for_you: true,
     theme: 'light',
     ai_enabled: false,
     ollama_url: null,

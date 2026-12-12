@@ -1,5 +1,6 @@
 use super::playback_position::PlaybackPosition;
 use super::watch_progress::WatchProgress;
+use super::watched_via::WatchedVia;
 use chrono::{DateTime, Duration, Utc};
 
 /// How long after it was last played a started video is still offered to
@@ -15,6 +16,8 @@ pub struct WatchState {
     pub watched_at: Option<DateTime<Utc>>,
     pub position: PlaybackPosition,
     pub last_played_at: Option<DateTime<Utc>>,
+    /// `None` while unwatched, and for watches recorded before it was known.
+    pub watched_via: Option<WatchedVia>,
 }
 
 impl WatchState {
@@ -24,6 +27,7 @@ impl WatchState {
             watched_at: None,
             position: PlaybackPosition::start(),
             last_played_at: None,
+            watched_via: None,
         }
     }
 
@@ -71,11 +75,13 @@ impl WatchState {
                 watched_at: Some(played_at),
                 position: PlaybackPosition::start(),
                 last_played_at: Some(played_at),
+                ..self
             },
             WatchProgress::InProgress(position) => Self {
                 watched_at: None,
                 position,
                 last_played_at: Some(played_at),
+                ..self
             },
             WatchProgress::Unplayed => Self {
                 watched_at: None,
@@ -85,8 +91,12 @@ impl WatchState {
         }
     }
 
+    pub fn is_abandoned(&self, _duration_seconds: Option<i64>, _now: DateTime<Utc>) -> bool {
+        false
+    }
+
     /// Watched `now`, its position back to the start.
-    pub fn mark_watched(self, now: DateTime<Utc>) -> Self {
+    pub fn mark_watched(self, now: DateTime<Utc>, _via: WatchedVia) -> Self {
         Self {
             watched_at: Some(now),
             position: PlaybackPosition::start(),
@@ -126,7 +136,9 @@ impl WatchState {
                 }
             }
             (true, _) => self,
-            (false, Some(progress)) if progress >= WATCHED_THRESHOLD => self.mark_watched(now),
+            (false, Some(progress)) if progress >= WATCHED_THRESHOLD => {
+                self.mark_watched(now, WatchedVia::Playback)
+            }
             (false, _) => Self { position, ..self },
         };
         Self {

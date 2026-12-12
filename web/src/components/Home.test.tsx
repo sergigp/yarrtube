@@ -30,6 +30,7 @@ describe('Home', () => {
   it('shows only the latest section while the others are empty', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -48,6 +49,7 @@ describe('Home', () => {
   it('shows every section that has videos', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [aHomeVideo({ title: 'Half Watched', position_seconds: 60 })],
         categories: [],
         quick_watches: [aHomeVideo({ title: 'Short One' })],
@@ -65,6 +67,7 @@ describe('Home', () => {
   it('shows a "More about" section per category between continue watching and quick watches', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [aHomeVideo({ title: 'Half Watched', position_seconds: 60 })],
         categories: [
           aHomeCategorySection({
@@ -100,6 +103,7 @@ describe('Home', () => {
   it('links a "More about" heading to its category', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [aHomeCategorySection({ id: 'chess', name: 'Chess' })],
         quick_watches: [],
@@ -119,6 +123,7 @@ describe('Home', () => {
   it('offers "See all" in a "More about" section, linking to its category', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [aHomeCategorySection({ id: 'chess', name: 'Chess' })],
         quick_watches: [],
@@ -139,6 +144,7 @@ describe('Home', () => {
   it('shows no "More about" section when the response has none', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -156,6 +162,7 @@ describe('Home', () => {
   it('hides an empty "Latest videos" when other sections have videos', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [
           aHomeCategorySection({ name: 'Chess', videos: [aHomeVideo({ title: 'Rook Endgames' })] }),
@@ -175,6 +182,7 @@ describe('Home', () => {
   it('shows "No videos synced yet." when every section is empty', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -191,6 +199,7 @@ describe('Home', () => {
   it('shows progress on in-progress cards in every section', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [aHomeVideo({ position_seconds: 60, duration_seconds: 600 })],
         categories: [],
         quick_watches: [],
@@ -219,6 +228,7 @@ describe('Home', () => {
   it('shows no progress for watched or durationless cards', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -244,6 +254,7 @@ describe('Home', () => {
   it('links a video card to its source detail view with a deep link', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -277,6 +288,7 @@ describe('Home', () => {
   it('shows an empty message when nothing has synced yet', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -304,6 +316,7 @@ describe('Home', () => {
         failing
           ? { status: 500, error: 'boom' }
           : {
+              new_for_you: [],
               continue_watching: [aHomeVideo({ title: 'Half Watched', position_seconds: 60 })],
               categories: [aHomeCategorySection({ name: 'Chess' })],
               quick_watches: [],
@@ -324,6 +337,7 @@ describe('Home', () => {
   it('marks watched videos with a tick', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -340,6 +354,7 @@ describe('Home', () => {
     let marked = false
     mockHomeApi({
       'GET /api/videos/home': () => ({
+        new_for_you: [],
         continue_watching: marked ? [] : [halfWatched],
         categories: [],
         quick_watches: [],
@@ -371,6 +386,7 @@ describe('Home', () => {
     let excluded = false
     mockHomeApi({
       'GET /api/videos/home': () => ({
+        new_for_you: [],
         continue_watching: [],
         categories: [],
         quick_watches: excluded ? [] : [aHomeVideo({ title: 'Bluey Short', source: bluey })],
@@ -398,6 +414,7 @@ describe('Home', () => {
   it('a channel card offers no exclude item', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -432,6 +449,7 @@ describe('Home', () => {
     const preferences = aPreferences({ categories_enabled: false })
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -452,6 +470,7 @@ describe('Home', () => {
   it('shows no "Latest videos" while it is turned off', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [aHomeVideo({ title: 'Half Watched', position_seconds: 60 })],
         categories: [],
         quick_watches: [],
@@ -469,6 +488,7 @@ describe('Home', () => {
   it('says there is nothing to show when latest is off and nothing else shows', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -488,6 +508,7 @@ describe('Home', () => {
   it('shows no "More about" section while categories are off, even from an older response', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [
           aHomeCategorySection({ id: 'chess', name: 'Chess', videos: [aHomeVideo({ title: 'Gambit' })] }),
@@ -525,6 +546,7 @@ describe('Home', () => {
   it('replaces the placeholders with the sections once loaded, nothing busy', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -543,6 +565,7 @@ describe('Home', () => {
     const chessVideo = (title: string) => aHomeVideo({ title, category_ids: ['chess'] })
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [chessVideo('Half Watched')],
         categories: [
           aHomeCategorySection({
@@ -574,6 +597,7 @@ describe('Home', () => {
   it('lays continue watching, category sections and quick watches out as shelves, latest as a feed', async () => {
     mockHomeApi({
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [aHomeVideo({ title: 'Half Watched' })],
         categories: [aHomeCategorySection({ name: 'Chess', videos: [aHomeVideo()] })],
         quick_watches: [aHomeVideo({ title: 'Short One' })],

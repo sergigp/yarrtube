@@ -56,6 +56,7 @@ impl VideoUpdaterApi for VideoUpdater {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::video::WatchedVia;
     use crate::domain::video::YoutubeVideoId;
     use crate::infrastructure::repositories::sqlite_video_repository::SqliteVideoRepository;
     use crate::infrastructure::shared::sqlite_connection::TestDatabase;
@@ -79,12 +80,14 @@ mod tests {
                     .update(&stored.with_title("Renamed", later()))
                     .unwrap();
             }
-            Some(read.mark_watched(later()))
+            Some(read.mark_watched(later(), WatchedVia::Manual))
         });
 
         let expected = Video {
             version: 2,
-            ..video.with_title("Renamed", later()).mark_watched(later())
+            ..video
+                .with_title("Renamed", later())
+                .mark_watched(later(), WatchedVia::Manual)
         };
         assert_eq!(
             result.map_err(|e| e.to_string()),
@@ -99,7 +102,9 @@ mod tests {
         let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
         let updater = VideoUpdater::new(video_repository.clone());
 
-        let result = updater.update(&my_video().id, |read| Some(read.mark_watched(later())));
+        let result = updater.update(&my_video().id, |read| {
+            Some(read.mark_watched(later(), WatchedVia::Manual))
+        });
 
         assert_eq!(result.map_err(|e| e.to_string()), Ok(None));
         assert_eq!(video_repository.list().unwrap(), vec![]);
@@ -131,7 +136,7 @@ mod tests {
         let result = updater.update(&video.id, |read| {
             let stored = other_writer.find(&video.id).unwrap().unwrap();
             other_writer.update(&stored).unwrap();
-            Some(read.mark_watched(later()))
+            Some(read.mark_watched(later(), WatchedVia::Manual))
         });
 
         assert_eq!(
@@ -159,7 +164,9 @@ mod tests {
         poison_the_write_connection(&db);
         let updater = VideoUpdater::new(video_repository.clone());
 
-        let result = updater.update(&video.id, |read| Some(read.mark_watched(later())));
+        let result = updater.update(&video.id, |read| {
+            Some(read.mark_watched(later(), WatchedVia::Manual))
+        });
 
         assert_eq!(
             result.map_err(|e| e.to_string()),

@@ -3,13 +3,14 @@ pub mod categories;
 pub mod channels;
 pub mod directories;
 pub mod error;
+pub mod home;
 pub mod llm;
 pub mod playlists;
 pub mod plex;
 pub mod preferences;
 pub mod tasks;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 pub mod validation;
 pub mod version;
 pub mod videos;
@@ -17,11 +18,12 @@ pub mod videos;
 use crate::domain::services::{
     CategoryCreator, CategoryDeleter, CategoryUpdater, CategoryViewSearcher, ChannelCreator,
     ChannelDeleter, ChannelPreviewer, ChannelUpdater, ChannelVideoReconciler, ChannelViewSearcher,
-    DirectorySearcher, LlmServerSearcher, PlaylistCreator, PlaylistDeleter, PlaylistPreviewer,
-    PlaylistUpdater, PlaylistVideoReconciler, PlaylistViewSearcher, PlexStatusSearcher,
-    PlexSyncRequester, PreferencesSearcher, PreferencesUpdater, ShowMover, SubtitleReader,
-    TaskRunNowRequester, TaskViewSearcher, VideoCategoryChoiceSearcher, VideoCategoryEditor,
-    VideoDiscarder, VideoFavoriter, VideoRetrier, VideoSearcher, VideoWatchStateUpdater,
+    DirectorySearcher, HomeVisitRecorder, LlmServerSearcher, PlaylistCreator, PlaylistDeleter,
+    PlaylistPreviewer, PlaylistUpdater, PlaylistVideoReconciler, PlaylistViewSearcher,
+    PlexStatusSearcher, PlexSyncRequester, PreferencesSearcher, PreferencesUpdater, ShowMover,
+    SubtitleReader, TaskRunNowRequester, TaskViewSearcher, VideoCategoryChoiceSearcher,
+    VideoCategoryEditor, VideoDiscarder, VideoFavoriter, VideoPlayRecorder, VideoRetrier,
+    VideoSearcher, VideoWatchStateUpdater,
 };
 use crate::infrastructure::shared::app_version::AppVersion;
 use axum::Router;
@@ -77,6 +79,8 @@ pub struct ApiServices {
     pub video_favoriter: VideoFavoriter,
     pub plex_status_searcher: PlexStatusSearcher,
     pub plex_sync_requester: PlexSyncRequester,
+    pub home_visit_recorder: HomeVisitRecorder,
+    pub video_play_recorder: VideoPlayRecorder,
 }
 
 pub fn api_router(api_services: ApiServices) -> Router {
@@ -113,6 +117,12 @@ pub fn api_router(api_services: ApiServices) -> Router {
             get(videos::list_videos_for_playlist),
         )
         .route("/videos/home", get(videos::list_home_videos))
+        .route("/home/visits", post(home::start_home_visit))
+        .route(
+            "/home/visits/{id}/impressions",
+            post(home::record_home_impression),
+        )
+        .route("/videos/{id}/plays", post(videos::start_video_play))
         .route("/videos/search", get(videos::search_videos))
         .route("/videos/{id}/progress", post(videos::record_video_progress))
         .route("/videos/{id}/watched", post(videos::mark_video_watched))

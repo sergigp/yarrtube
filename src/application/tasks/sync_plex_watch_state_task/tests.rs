@@ -1,4 +1,5 @@
 use super::*;
+use crate::application::http::test_support::video_play_recorder;
 use crate::domain::channel::{Channel, ChannelHandle, VideoLimit};
 use crate::domain::channel_video::ChannelVideo;
 use crate::domain::playlist::{Playlist, PlaylistId, PlaylistKind, PlaylistName, PlaylistPath};
@@ -12,6 +13,7 @@ use crate::domain::services::{
 };
 use crate::domain::shared::{Quality, ReconcileInterval};
 use crate::domain::task::{ScheduledTask, TaskStatus};
+use crate::domain::video::WatchedVia;
 use crate::domain::video::{PlaybackPosition, Video, WatchProgress, WatchState, YoutubeVideoId};
 use crate::infrastructure::repositories::plex_library_repository::FakePlexLibraryRepository;
 use crate::infrastructure::repositories::sqlite_category_repository::SqliteCategoryRepository;
@@ -56,7 +58,8 @@ fn it_should_push_a_video_watched_in_yarrtube() {
     );
     let video = seed_video(
         &db,
-        downloaded_video("yt1", "S2023E1114 - One.mp4").mark_watched(an_hour_ago()),
+        downloaded_video("yt1", "S2023E1114 - One.mp4")
+            .mark_watched(an_hour_ago(), WatchedVia::Manual),
     );
     let task = SyncPlexWatchStateTask::new(syncer(
         &db,
@@ -99,6 +102,7 @@ fn it_should_pull_an_episode_watched_in_plex() {
     assert_eq!(
         watch_state(&db, &video),
         WatchState {
+            watched_via: None,
             watched_at: Some(an_hour_ago()),
             position: PlaybackPosition::start(),
             last_played_at: Some(an_hour_ago()),
@@ -245,7 +249,8 @@ fn it_should_pull_an_episode_unwatched_in_plex() {
     );
     let video = seed_video(
         &db,
-        downloaded_video("yt1", "S2023E1114 - One.mp4").mark_watched(two_hours_ago()),
+        downloaded_video("yt1", "S2023E1114 - One.mp4")
+            .mark_watched(two_hours_ago(), WatchedVia::Manual),
     );
     episode_watch_repository
         .save_many(&[agreed(&video, "101", WatchProgress::Watched)])
@@ -325,6 +330,7 @@ fn it_should_bring_every_copy_in_line_with_a_plex_change() {
 
     assert_eq!(result, Ok(TaskOutcome::Done));
     let watched = WatchState {
+        watched_via: None,
         watched_at: Some(an_hour_ago()),
         position: PlaybackPosition::start(),
         last_played_at: Some(an_hour_ago()),
@@ -421,6 +427,7 @@ fn it_should_keep_the_most_recently_played_side_when_both_changed() {
         ),
         (
             WatchState {
+                watched_via: None,
                 watched_at: Some(an_hour_ago()),
                 position: PlaybackPosition::start(),
                 last_played_at: Some(an_hour_ago()),
@@ -452,7 +459,8 @@ fn it_should_seed_from_whichever_side_was_played_on_the_first_sync() {
     let watched_in_plex = seed_video(&db, downloaded_video("yt1", "S2023E1114 - One.mp4"));
     let watched_in_yarrtube = seed_video(
         &db,
-        downloaded_video("yt2", "S2023E1115 - Two.mp4").mark_watched(an_hour_ago()),
+        downloaded_video("yt2", "S2023E1115 - Two.mp4")
+            .mark_watched(an_hour_ago(), WatchedVia::Manual),
     );
     let never_played = seed_video(&db, downloaded_video("yt3", "S2023E1116 - Three.mp4"));
     let task = SyncPlexWatchStateTask::new(syncer(
@@ -498,7 +506,8 @@ fn it_should_count_a_short_rewatch_in_plex_as_still_watched() {
     );
     let video = seed_video(
         &db,
-        downloaded_video("yt1", "S2023E1114 - One.mp4").mark_watched(two_hours_ago()),
+        downloaded_video("yt1", "S2023E1114 - One.mp4")
+            .mark_watched(two_hours_ago(), WatchedVia::Manual),
     );
     episode_watch_repository
         .save_many(&[agreed(&video, "101", WatchProgress::Watched)])
@@ -515,7 +524,7 @@ fn it_should_count_a_short_rewatch_in_plex_as_still_watched() {
     assert_eq!(result, Ok(TaskOutcome::Done));
     assert_eq!(
         watch_state(&db, &video),
-        WatchState::unwatched().mark_watched(two_hours_ago())
+        WatchState::unwatched().mark_watched(two_hours_ago(), WatchedVia::Manual)
     );
     assert_eq!(plex.mutations(), Vec::<String>::new());
 }
@@ -528,7 +537,8 @@ fn it_should_skip_a_video_plex_has_not_imported() {
         Arc::new(FakePlexLibraryRepository::default().with_location("19", "/plex/videos/creators"));
     seed_video(
         &db,
-        downloaded_video("yt1", "S2023E1114 - One.mp4").mark_watched(an_hour_ago()),
+        downloaded_video("yt1", "S2023E1114 - One.mp4")
+            .mark_watched(an_hour_ago(), WatchedVia::Manual),
     );
     let task = SyncPlexWatchStateTask::new(syncer(
         &db,
@@ -555,7 +565,8 @@ fn it_should_push_to_an_episode_plex_reimported() {
     );
     let video = seed_video(
         &db,
-        downloaded_video("yt1", "S2023E1114 - One.mp4").mark_watched(two_hours_ago()),
+        downloaded_video("yt1", "S2023E1114 - One.mp4")
+            .mark_watched(two_hours_ago(), WatchedVia::Manual),
     );
     episode_watch_repository
         .save_many(&[agreed(&video, "99", WatchProgress::Watched)])
@@ -573,7 +584,7 @@ fn it_should_push_to_an_episode_plex_reimported() {
     assert_eq!(plex.mutations(), vec!["scrobble:101".to_string()]);
     assert_eq!(
         watch_state(&db, &video),
-        WatchState::unwatched().mark_watched(two_hours_ago())
+        WatchState::unwatched().mark_watched(two_hours_ago(), WatchedVia::Manual)
     );
     assert_eq!(
         episode_watch_repository.list().unwrap(),
@@ -620,11 +631,13 @@ fn it_should_push_the_others_if_plex_rejects_one() {
     );
     seed_video(
         &db,
-        downloaded_video("yt1", "S2023E1114 - One.mp4").mark_watched(an_hour_ago()),
+        downloaded_video("yt1", "S2023E1114 - One.mp4")
+            .mark_watched(an_hour_ago(), WatchedVia::Manual),
     );
     let accepted = seed_video(
         &db,
-        downloaded_video("yt2", "S2023E1115 - Two.mp4").mark_watched(an_hour_ago()),
+        downloaded_video("yt2", "S2023E1115 - Two.mp4")
+            .mark_watched(an_hour_ago(), WatchedVia::Manual),
     );
     let task = SyncPlexWatchStateTask::new(syncer(
         &db,
@@ -650,7 +663,8 @@ fn it_should_retry_later_if_plex_is_unreachable() {
     let task_repository = task_repository(&db);
     let video = seed_video(
         &db,
-        downloaded_video("yt1", "S2023E1114 - One.mp4").mark_watched(an_hour_ago()),
+        downloaded_video("yt1", "S2023E1114 - One.mp4")
+            .mark_watched(an_hour_ago(), WatchedVia::Manual),
     );
     let task = SyncPlexWatchStateTask::new(syncer(
         &db,
@@ -664,7 +678,7 @@ fn it_should_retry_later_if_plex_is_unreachable() {
     assert_eq!(result, Ok(TaskOutcome::Done));
     assert_eq!(
         watch_state(&db, &video),
-        WatchState::unwatched().mark_watched(an_hour_ago())
+        WatchState::unwatched().mark_watched(an_hour_ago(), WatchedVia::Manual)
     );
     assert_eq!(episode_watch_repository.list().unwrap(), vec![]);
     assert_eq!(
@@ -705,7 +719,8 @@ fn it_should_schedule_the_next_sync_now_if_pushes_exceeded_the_batch() {
     files.iter().enumerate().for_each(|(i, file)| {
         seed_video(
             &db,
-            downloaded_video(&format!("yt{i}"), file).mark_watched(an_hour_ago()),
+            downloaded_video(&format!("yt{i}"), file)
+                .mark_watched(an_hour_ago(), WatchedVia::Manual),
         );
     });
     let task = SyncPlexWatchStateTask::new(syncer(
@@ -772,7 +787,8 @@ fn it_should_pull_a_long_rewatch_in_plex_as_in_progress() {
     );
     let video = seed_video(
         &db,
-        downloaded_video("yt1", "S2023E1114 - One.mp4").mark_watched(two_hours_ago()),
+        downloaded_video("yt1", "S2023E1114 - One.mp4")
+            .mark_watched(two_hours_ago(), WatchedVia::Manual),
     );
     episode_watch_repository
         .save_many(&[agreed(&video, "101", WatchProgress::Watched)])
@@ -856,7 +872,8 @@ fn it_should_schedule_the_next_sync_in_five_minutes_if_pushes_filled_the_batch()
     files.iter().enumerate().for_each(|(i, file)| {
         seed_video(
             &db,
-            downloaded_video(&format!("yt{i}"), file).mark_watched(an_hour_ago()),
+            downloaded_video(&format!("yt{i}"), file)
+                .mark_watched(an_hour_ago(), WatchedVia::Manual),
         );
     });
     let task = SyncPlexWatchStateTask::new(syncer(
@@ -907,6 +924,7 @@ fn it_should_bring_every_copy_in_line_with_the_latest_plex_change_if_listed_last
 
     assert_eq!(result, Ok(TaskOutcome::Done));
     let watched = WatchState {
+        watched_via: None,
         watched_at: Some(an_hour_ago()),
         position: PlaybackPosition::start(),
         last_played_at: Some(an_hour_ago()),
@@ -1140,7 +1158,8 @@ fn it_should_count_a_rewatch_in_plex_under_20_percent_as_still_watched() {
     );
     let video = seed_video(
         &db,
-        downloaded_video("yt1", "S2023E1114 - One.mp4").mark_watched(two_hours_ago()),
+        downloaded_video("yt1", "S2023E1114 - One.mp4")
+            .mark_watched(two_hours_ago(), WatchedVia::Manual),
     );
     episode_watch_repository
         .save_many(&[agreed(&video, "101", WatchProgress::Watched)])
@@ -1157,7 +1176,7 @@ fn it_should_count_a_rewatch_in_plex_under_20_percent_as_still_watched() {
     assert_eq!(result, Ok(TaskOutcome::Done));
     assert_eq!(
         watch_state(&db, &video),
-        WatchState::unwatched().mark_watched(two_hours_ago())
+        WatchState::unwatched().mark_watched(two_hours_ago(), WatchedVia::Manual)
     );
     assert_eq!(plex.mutations(), Vec::<String>::new());
 }
@@ -1173,7 +1192,8 @@ fn it_should_push_instead_of_unwatching_after_a_token_switch() {
     );
     let video = seed_video(
         &db,
-        downloaded_video("yt1", "S2023E1114 - One.mp4").mark_watched(two_hours_ago()),
+        downloaded_video("yt1", "S2023E1114 - One.mp4")
+            .mark_watched(two_hours_ago(), WatchedVia::Manual),
     );
     episode_watch_repository
         .save_many(&[EpisodeWatch {
@@ -1193,7 +1213,7 @@ fn it_should_push_instead_of_unwatching_after_a_token_switch() {
     assert_eq!(result, Ok(TaskOutcome::Done));
     assert_eq!(
         watch_state(&db, &video),
-        WatchState::unwatched().mark_watched(two_hours_ago())
+        WatchState::unwatched().mark_watched(two_hours_ago(), WatchedVia::Manual)
     );
     assert_eq!(plex.mutations(), vec!["scrobble:101".to_string()]);
     assert_eq!(
@@ -1300,6 +1320,7 @@ fn syncer(
                 Arc::new(SqliteVideoRepository::new(db.database())),
                 Arc::new(SqliteVideoCategoriesRepository::new(db.database())),
             ),
+            video_play_recorder(db.database(), clock.0),
         ),
         task_repository,
         Arc::new(SqlitePlexSyncRunRepository::new(db.database())),
@@ -1371,6 +1392,7 @@ fn watch_state(db: &TestDatabase, video: &Video) -> WatchState {
 /// Unwatched in yarrtube, stopped at `seconds`, last played `at`.
 fn in_progress(seconds: i64, at: DateTime<Utc>) -> WatchState {
     WatchState {
+        watched_via: None,
         watched_at: None,
         position: position(seconds),
         last_played_at: Some(at),

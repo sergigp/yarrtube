@@ -51,6 +51,7 @@ const SOURCE_LAST_SYNCED_AT_SQL: &str =
     include_str!("../../../migrations/0033_source_last_synced_at.sql");
 const DISCARDED_VIDEOS_SQL: &str = include_str!("../../../migrations/0034_discarded_videos.sql");
 const VIDEO_FAVORITES_SQL: &str = include_str!("../../../migrations/0035_video_favorites.sql");
+const HOME_SIGNALS_SQL: &str = include_str!("../../../migrations/0036_home_signals.sql");
 
 pub fn apply(conn: &mut Connection) -> anyhow::Result<()> {
     Migrations::new(migrations())
@@ -100,6 +101,7 @@ fn migrations() -> Vec<M<'static>> {
         M::up(SOURCE_LAST_SYNCED_AT_SQL),
         M::up(DISCARDED_VIDEOS_SQL),
         M::up(VIDEO_FAVORITES_SQL),
+        M::up(HOME_SIGNALS_SQL),
     ]
 }
 
@@ -168,6 +170,8 @@ mod tests {
                 "episode_labels",
                 "episode_watch",
                 "events",
+                "home_impressions",
+                "home_visits",
                 "playlist_videos",
                 "playlists",
                 "plex_sync_runs",
@@ -177,6 +181,7 @@ mod tests {
                 "video_categories",
                 "video_category_verdicts",
                 "video_metadata",
+                "video_plays",
                 "video_summaries",
                 "video_transcripts",
                 "videos",

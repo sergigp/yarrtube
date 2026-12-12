@@ -25,6 +25,9 @@ import type {
   Video,
   VideoCategories,
   VideoProgress,
+  HomeSpot,
+  HomeVisit,
+  PlayOrigin,
 } from './types'
 import { parseAnnouncements } from '@/lib/announcements'
 
@@ -489,4 +492,27 @@ export async function fetchAnnouncements(): Promise<Announcement[]> {
     throw new Error(`announcements request failed with status ${response.status}`)
   }
   return parseAnnouncements(await response.json())
+}
+
+export function startHomeVisit(): Promise<HomeVisit> {
+  return request('/home/visits', { method: 'POST', label: 'start a home visit' })
+}
+
+export async function recordHomeImpression(
+  videoId: string,
+  { visit_id, ...spot }: HomeSpot,
+): Promise<void> {
+  await send(`/home/visits/${visit_id}/impressions`, {
+    method: 'POST',
+    body: { video_id: videoId, ...spot },
+    label: `record impression of video ${videoId}`,
+  })
+}
+
+export function startVideoPlay(videoId: string, origin: PlayOrigin): Promise<{ id: number }> {
+  return request(`/videos/${encodeURIComponent(videoId)}/plays`, {
+    method: 'POST',
+    body: origin,
+    label: `record play of video ${videoId}`,
+  })
 }

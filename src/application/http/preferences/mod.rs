@@ -43,6 +43,7 @@ fn preferences_change(request: UpdatePreferencesRequest) -> Result<PreferencesCh
         home_show_categories: request.home_show_categories,
         home_show_quick_watches: request.home_show_quick_watches,
         home_show_latest: request.home_show_latest,
+        home_show_new_for_you: request.home_show_new_for_you,
         theme: request.theme.map(Theme::new).transpose()?,
         ai_enabled: request.ai_enabled,
         ollama_url: request.ollama_url.map(ollama_url).transpose()?,

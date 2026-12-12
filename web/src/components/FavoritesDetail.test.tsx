@@ -92,7 +92,7 @@ describe('FavoritesDetail', () => {
       .mockReturnValue([staying])
     renderFavorites({
       'GET /api/favorites/videos': favorites,
-      'GET /api/videos/home': { continue_watching: [], categories: [], quick_watches: [], latest: [] },
+      'GET /api/videos/home': { new_for_you: [], continue_watching: [], categories: [], quick_watches: [], latest: [] },
       'GET /api/categories': { categories: [] },
       'DELETE /api/videos/v1/favorite': unfavorite,
     })

@@ -13,6 +13,7 @@ pub struct Preferences {
     pub home_show_categories: bool,
     pub home_show_quick_watches: bool,
     pub home_show_latest: bool,
+    pub home_show_new_for_you: bool,
     pub theme: Theme,
     pub ai_enabled: bool,
     pub ai_provider: AiProvider,
@@ -32,6 +33,7 @@ impl Default for Preferences {
             home_show_categories: true,
             home_show_quick_watches: true,
             home_show_latest: true,
+            home_show_new_for_you: true,
             theme: Theme::default(),
             ai_enabled: false,
             ai_provider: AiProvider::default(),
@@ -159,6 +161,7 @@ impl Preferences {
                 .home_show_quick_watches
                 .unwrap_or(self.home_show_quick_watches),
             home_show_latest: change.home_show_latest.unwrap_or(self.home_show_latest),
+            home_show_new_for_you: self.home_show_new_for_you,
             theme: change.theme.unwrap_or(self.theme),
             ai_enabled: change.ai_enabled.unwrap_or(self.ai_enabled),
             ai_provider: change.ai_provider.unwrap_or(self.ai_provider),

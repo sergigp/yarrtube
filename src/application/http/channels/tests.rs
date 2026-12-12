@@ -1,4 +1,5 @@
 use super::*;
+use crate::application::http::test_support::video_play_recorder;
 use crate::application::http::test_support::{
     ai_verdict, named_category, user_verdict, video_category_editor,
 };
@@ -18,6 +19,7 @@ use crate::domain::services::ChannelAvatarRestorer;
 use crate::domain::services::InternalVideoReconciler;
 use crate::domain::video::VideoDownloaded;
 use crate::domain::video::WatchState;
+use crate::domain::video::WatchedVia;
 
 use crate::domain::services::ShowFileWriter;
 
@@ -2876,7 +2878,7 @@ async fn it_should_count_unwatched_downloaded_videos_when_listing_channels() {
         2,
     );
     video_repository
-        .update(&watched.mark_watched(fixed_timestamp()))
+        .update(&watched.mark_watched(fixed_timestamp(), WatchedVia::Manual))
         .unwrap();
     save_channel_video(
         video_repository.as_ref(),
@@ -3559,6 +3561,7 @@ async fn it_should_mark_every_downloaded_channel_video_watched() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
 
     let response = mark_watched(video_watch_state_updater, "@somechannel").await;
@@ -3569,16 +3572,16 @@ async fn it_should_mark_every_downloaded_channel_video_watched() {
         vec![
             Video {
                 version: 1,
-                ..downloaded.mark_watched(watched_timestamp())
+                ..downloaded.mark_watched(watched_timestamp(), WatchedVia::Manual)
             },
             pending,
             Video {
                 version: 1,
-                ..shared.mark_watched(watched_timestamp())
+                ..shared.mark_watched(watched_timestamp(), WatchedVia::Manual)
             },
             Video {
                 version: 1,
-                ..playlist_copy.mark_watched(watched_timestamp())
+                ..playlist_copy.mark_watched(watched_timestamp(), WatchedVia::Manual)
             },
         ]
     );
@@ -3618,6 +3621,7 @@ async fn it_should_not_change_the_last_played_time_when_marking_a_channel_watche
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
 
     let response = mark_watched(video_watch_state_updater, "@somechannel").await;
@@ -3628,6 +3632,7 @@ async fn it_should_not_change_the_last_played_time_when_marking_a_channel_watche
         vec![Video {
             version: 1,
             watch: WatchState {
+                watched_via: None,
                 watched_at: Some(watched_timestamp()),
                 position: PlaybackPosition::start(),
                 last_played_at: Some(played_at)
@@ -3658,6 +3663,7 @@ async fn it_should_fail_to_mark_watched_a_missing_channel() {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(db.database())),
         category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
     );
 
     let response = mark_watched(video_watch_state_updater, "@missing").await;
@@ -4291,6 +4297,7 @@ fn any_video_watch_state_updater() -> VideoWatchStateUpdater {
         Arc::new(FixedClock(watched_timestamp())),
         Arc::new(SqliteCategoryRepository::new(unused_connection())),
         any_category_video_collector(),
+        video_play_recorder(unused_connection(), watched_timestamp()),
     )
 }
 

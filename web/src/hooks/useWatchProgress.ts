@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { beaconVideoProgress, recordVideoProgress } from '@/api/client'
 import { queryKeys } from '@/api/queries'
-import type { Video, VideoProgress } from '@/api/types'
+import type { PlayOrigin, Video, VideoProgress } from '@/api/types'
 
 const REPORT_INTERVAL_MS = 15000
 
@@ -28,7 +28,11 @@ const REPORT_INTERVAL_MS = 15000
  * never reported. A change seen while a report is pending waits for its
  * answer, since the list may show the report's own change first.
  */
-export function useWatchProgress(videoElement: HTMLVideoElement | null, video: Video | null): void {
+export function useWatchProgress(
+  videoElement: HTMLVideoElement | null,
+  video: Video | null,
+  _origin: PlayOrigin | null,
+): void {
   const queryClient = useQueryClient()
   const latestVideo = useRef(video)
   const sessionRef = useRef<PlaybackSession | null>(null)

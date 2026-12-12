@@ -4,6 +4,7 @@ use crate::domain::preferences::Preferences;
 /// there are at most.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HomeLimits {
+    pub new_for_you: usize,
     pub continue_watching: usize,
     pub category_sections: usize,
     pub category_videos: usize,

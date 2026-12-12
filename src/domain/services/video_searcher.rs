@@ -2,7 +2,9 @@ use crate::domain::category::{Category, CategoryId};
 use crate::domain::channel::ChannelHandle;
 use crate::domain::playlist::PlaylistId;
 use crate::domain::preferences::Preferences;
-use crate::domain::services::{CategoryVideoCollector, CategoryVideoCollectorApi};
+use crate::domain::services::{
+    CategoryVideoCollector, CategoryVideoCollectorApi, HomeSignalsReader,
+};
 use crate::domain::video::{
     CategoryVideoView, HomeCategorySection, HomeLimits, HomeVideoView, HomeVideos, ListVideosError,
     SourcedVideo, Video, VideoSearchText, VideoSource, VideoView, YoutubeVideoId,
@@ -35,6 +37,7 @@ pub struct VideoSearcher {
     category_video_collector: CategoryVideoCollector,
     preferences_repository: Arc<dyn PreferencesRepository>,
     video_summary_repository: Arc<dyn VideoSummaryRepository>,
+    home_signals_reader: HomeSignalsReader,
 }
 
 impl VideoSearcher {
@@ -51,6 +54,7 @@ impl VideoSearcher {
         category_video_collector: CategoryVideoCollector,
         preferences_repository: Arc<dyn PreferencesRepository>,
         video_summary_repository: Arc<dyn VideoSummaryRepository>,
+        home_signals_reader: HomeSignalsReader,
     ) -> Self {
         Self {
             playlist_repository,
@@ -64,6 +68,7 @@ impl VideoSearcher {
             category_video_collector,
             preferences_repository,
             video_summary_repository,
+            home_signals_reader,
         }
     }
 }
@@ -189,6 +194,7 @@ impl VideoSearcherApi for VideoSearcher {
             limits.latest,
         );
         Ok(HomeVideos {
+            new_for_you: Vec::new(),
             continue_watching: Self::with_categories(self.views(continue_watching)?, &by_video),
             categories: self.category_section_views(category_sections, &by_video)?,
             quick_watches: Self::with_categories(self.views(quick_watches)?, &by_video),

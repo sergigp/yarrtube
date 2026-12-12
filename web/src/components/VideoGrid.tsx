@@ -2,6 +2,7 @@ import { Play } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { videoMediaUrl, avatarMediaUrl } from '@/api/client'
 import type { HomeVideo } from '@/api/types'
+import type { PlayOriginState } from '@/lib/playOrigin'
 import { formatAge } from '@/lib/relativeAge'
 import { videoPathInSource } from '@/lib/videoPath'
 import {
@@ -33,6 +34,12 @@ interface VideoGridProps {
   labelOf?: (video: HomeVideo) => string | null
   /** Whether a card's video is kept by its source, which badges it "Kept". */
   keptOf?: (video: HomeVideo) => boolean
+  /** The line explaining why a card is there, below its meta line. */
+  reasonOf?: (video: HomeVideo) => string | null
+  /** Called once a card has been seen. */
+  onCardSeen?: (video: HomeVideo, index: number) => void
+  /** Navigation state the card's video link carries. */
+  linkStateOf?: (video: HomeVideo, index: number) => PlayOriginState | undefined
 }
 
 /** Home-style video cards, each linking to its video in its source. */
