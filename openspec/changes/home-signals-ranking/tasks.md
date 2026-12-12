@@ -23,10 +23,10 @@
 
 ## Adapters
 
-- [ ] `sqlite_home_visit_repository.rs`: `it_should_allocate_sequential_visit_ids`, `it_should_find_the_latest_visit`, `it_should_save_when_a_visit_was_last_seen`, `it_should_delete_visits_started_before_the_cutoff`.
-- [ ] `sqlite_home_impression_repository.rs`: `it_should_keep_the_first_impression_per_visit_and_youtube_video`, `it_should_round_trip_a_category_impression`, `it_should_list_impressions_seen_since`, `it_should_delete_impressions_seen_before_the_cutoff`.
-- [ ] `sqlite_video_play_repository.rs`: `it_should_round_trip_a_home_play`, `it_should_round_trip_a_channel_play`, `it_should_save_play_progress`, `it_should_delete_plays_started_before_the_cutoff`.
-- [ ] `sqlite_video_repository.rs`: `it_should_round_trip_how_a_video_became_watched`, `it_should_read_an_old_watch_without_its_kind`.
+- [x] `sqlite_home_visit_repository.rs`: `it_should_allocate_sequential_visit_ids`, `it_should_find_the_latest_visit`, `it_should_save_when_a_visit_was_last_seen`, `it_should_delete_visits_started_before_the_cutoff`.
+- [x] `sqlite_home_impression_repository.rs`: `it_should_keep_the_first_impression_per_visit_and_youtube_video`, `it_should_round_trip_a_category_impression`, `it_should_list_impressions_seen_since`, `it_should_delete_impressions_seen_before_the_cutoff`.
+- [x] `sqlite_video_play_repository.rs`: `it_should_round_trip_a_home_play`, `it_should_round_trip_a_channel_play`, `it_should_save_play_progress`, `it_should_delete_plays_started_before_the_cutoff`.
+- [x] `sqlite_video_repository.rs`: `it_should_round_trip_how_a_video_became_watched`, `it_should_read_an_old_watch_without_its_kind`.
 
 ## End to end
 

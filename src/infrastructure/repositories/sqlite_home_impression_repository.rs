@@ -115,3 +115,86 @@ impl SqliteHomeImpressionRepository {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::infrastructure::shared::sqlite_connection::TestDatabase;
+
+    #[test]
+    fn it_should_keep_the_first_impression_per_visit_and_youtube_video() {
+        let (_db, repository) = repo();
+        let first = impression(1, "vid1", HomeRow::Latest, 1);
+        let repeated = impression(1, "vid1", HomeRow::QuickWatches, 2);
+        let next_visit = impression(2, "vid1", HomeRow::Latest, 3);
+
+        [&first, &repeated, &next_visit]
+            .iter()
+            .for_each(|impression| repository.insert(impression).unwrap());
+
+        assert_eq!(
+            repository.list_seen_since(time(0)).unwrap(),
+            [first, next_visit]
+        );
+    }
+
+    #[test]
+    fn it_should_round_trip_a_category_impression() {
+        let (_db, repository) = repo();
+        let category = HomeRow::Category(CategoryId::new("chess").unwrap());
+        let seen = impression(1, "vid1", category, 1);
+
+        repository.insert(&seen).unwrap();
+
+        assert_eq!(repository.list_seen_since(time(0)).unwrap(), [seen]);
+    }
+
+    #[test]
+    fn it_should_list_impressions_seen_since() {
+        let (_db, repository) = repo();
+        repository
+            .insert(&impression(1, "old", HomeRow::Latest, 1))
+            .unwrap();
+        let recent = impression(1, "recent", HomeRow::Latest, 2);
+        repository.insert(&recent).unwrap();
+
+        assert_eq!(repository.list_seen_since(time(2)).unwrap(), [recent]);
+    }
+
+    #[test]
+    fn it_should_delete_impressions_seen_before_the_cutoff() {
+        let (_db, repository) = repo();
+        repository
+            .insert(&impression(1, "old", HomeRow::Latest, 1))
+            .unwrap();
+        let kept = impression(1, "kept", HomeRow::Latest, 2);
+        repository.insert(&kept).unwrap();
+
+        repository.delete_seen_before(time(2)).unwrap();
+
+        assert_eq!(repository.list_seen_since(time(0)).unwrap(), [kept]);
+    }
+
+    fn repo() -> (TestDatabase, SqliteHomeImpressionRepository) {
+        let db = TestDatabase::new();
+        let repository = SqliteHomeImpressionRepository::new(db.database());
+        (db, repository)
+    }
+
+    fn time(seconds: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(seconds, 0).unwrap()
+    }
+
+    fn impression(visit: i64, youtube_id: &str, row: HomeRow, seen: i64) -> HomeImpression {
+        HomeImpression {
+            spot: HomeSpot {
+                visit_id: HomeVisitId::new(visit).unwrap(),
+                row,
+                position: RowPosition::new(3).unwrap(),
+            },
+            youtube_id: YoutubeVideoId::new(youtube_id).unwrap(),
+            video_id: VideoId::new("video").unwrap(),
+            seen_at: time(seen),
+        }
+    }
+}

@@ -103,3 +103,64 @@ impl SqliteHomeVisitRepository {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::infrastructure::shared::sqlite_connection::TestDatabase;
+
+    #[test]
+    fn it_should_allocate_sequential_visit_ids() {
+        let (_db, repository) = repo();
+
+        let ids = [1, 2].map(|at| repository.insert(time(at)).unwrap().id.value());
+
+        assert_eq!(ids, [1, 2]);
+    }
+
+    #[test]
+    fn it_should_find_the_latest_visit() {
+        let (_db, repository) = repo();
+        repository.insert(time(1)).unwrap();
+        let latest = repository.insert(time(2)).unwrap();
+
+        assert_eq!(repository.find_latest().unwrap(), Some(latest));
+    }
+
+    #[test]
+    fn it_should_save_when_a_visit_was_last_seen() {
+        let (_db, repository) = repo();
+        let seen_again = HomeVisit {
+            last_seen_at: time(60),
+            ..repository.insert(time(1)).unwrap()
+        };
+
+        repository.save(&seen_again).unwrap();
+
+        assert_eq!(repository.find(&seen_again.id).unwrap(), Some(seen_again));
+    }
+
+    #[test]
+    fn it_should_delete_visits_started_before_the_cutoff() {
+        let (_db, repository) = repo();
+        let old = repository.insert(time(1)).unwrap();
+        let kept = repository.insert(time(2)).unwrap();
+
+        repository.delete_started_before(time(2)).unwrap();
+
+        assert_eq!(
+            [old, kept.clone()].map(|visit| repository.find(&visit.id).unwrap()),
+            [None, Some(kept)]
+        );
+    }
+
+    fn repo() -> (TestDatabase, SqliteHomeVisitRepository) {
+        let db = TestDatabase::new();
+        let repository = SqliteHomeVisitRepository::new(db.database());
+        (db, repository)
+    }
+
+    fn time(seconds: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(seconds, 0).unwrap()
+    }
+}

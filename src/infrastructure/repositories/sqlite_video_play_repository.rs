@@ -154,3 +154,82 @@ impl SqliteVideoPlayRepository {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::infrastructure::shared::sqlite_connection::TestDatabase;
+
+    #[test]
+    fn it_should_round_trip_a_home_play() {
+        let (_db, repository) = repo();
+        let spot = HomeSpot {
+            visit_id: HomeVisitId::new(1).unwrap(),
+            row: HomeRow::Category(CategoryId::new("chess").unwrap()),
+            position: RowPosition::new(2).unwrap(),
+        };
+
+        let play = repository
+            .insert(&new_play(PlayOrigin::Home(spot), 1))
+            .unwrap();
+
+        assert_eq!(repository.find(&play.id).unwrap(), Some(play));
+    }
+
+    #[test]
+    fn it_should_round_trip_a_channel_play() {
+        let (_db, repository) = repo();
+
+        let play = repository
+            .insert(&new_play(PlayOrigin::Channel, 1))
+            .unwrap();
+
+        assert_eq!(repository.find(&play.id).unwrap(), Some(play));
+    }
+
+    #[test]
+    fn it_should_save_play_progress() {
+        let (_db, repository) = repo();
+        let play = repository
+            .insert(&new_play(PlayOrigin::Search, 1))
+            .unwrap()
+            .record_progress(PlaybackPosition::new(90).unwrap(), true);
+
+        repository.save(&play).unwrap();
+
+        assert_eq!(repository.find(&play.id).unwrap(), Some(play));
+    }
+
+    #[test]
+    fn it_should_delete_plays_started_before_the_cutoff() {
+        let (_db, repository) = repo();
+        let old = repository.insert(&new_play(PlayOrigin::Queue, 1)).unwrap();
+        let kept = repository.insert(&new_play(PlayOrigin::Queue, 2)).unwrap();
+
+        repository.delete_started_before(time(2)).unwrap();
+
+        assert_eq!(
+            [old, kept.clone()].map(|play| repository.find(&play.id).unwrap()),
+            [None, Some(kept)]
+        );
+    }
+
+    fn repo() -> (TestDatabase, SqliteVideoPlayRepository) {
+        let db = TestDatabase::new();
+        let repository = SqliteVideoPlayRepository::new(db.database());
+        (db, repository)
+    }
+
+    fn time(seconds: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(seconds, 0).unwrap()
+    }
+
+    fn new_play(origin: PlayOrigin, started: i64) -> NewVideoPlay {
+        NewVideoPlay {
+            video_id: VideoId::new("video").unwrap(),
+            youtube_id: YoutubeVideoId::new("vid1").unwrap(),
+            origin,
+            started_at: time(started),
+        }
+    }
+}
