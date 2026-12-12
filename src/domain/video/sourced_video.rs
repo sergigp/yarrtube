@@ -34,7 +34,10 @@ pub struct SourcedVideo {
 
 impl VideoSource {
     pub fn name(&self) -> String {
-        String::new()
+        match self {
+            Self::Playlist { name, .. } => name.as_str().to_string(),
+            Self::Channel { name, .. } => name.clone(),
+        }
     }
 
     pub fn show_key(&self) -> ShowKey {

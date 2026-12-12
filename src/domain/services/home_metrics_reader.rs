@@ -1,8 +1,10 @@
 use crate::domain::home_metrics::{
-    ClickedPosition, HomeMetrics, MetricsWeeks, ReadHomeMetricsError, RowHits, TopRowNeglect,
-    WeeklyHits,
+    ClickedPosition, HomeMetrics, MetricsWeeks, ReadHomeMetricsError, RowHits, SourceCatchUp,
+    TopRowNeglect, WeeklyHits,
 };
-use crate::domain::services::{HomeSignalsReader, VideoSearcher};
+use crate::domain::services::{
+    HomeSignalsReader, HomeSignalsReaderApi, VideoSearcher, VideoSearcherApi,
+};
 use crate::infrastructure::repositories::sqlite_home_impression_repository::HomeImpressionRepository;
 use crate::infrastructure::repositories::sqlite_home_visit_repository::HomeVisitRepository;
 use crate::infrastructure::repositories::sqlite_video_play_repository::VideoPlayRepository;
@@ -62,12 +64,20 @@ impl HomeMetricsReaderApi for HomeMetricsReader {
             .home_impression_repository
             .list_seen_since(since)
             .map_err(ReadHomeMetricsError::Repository)?;
+        let videos = self
+            .video_searcher
+            .list_downloaded_across_sources()
+            .map_err(ReadHomeMetricsError::Videos)?;
+        let signals = self
+            .home_signals_reader
+            .read(&videos)
+            .map_err(ReadHomeMetricsError::Repository)?;
         Ok(HomeMetrics {
             weeks: WeeklyHits::of(&visits, &plays, &weeks, now),
             rows: RowHits::of(&impressions, &plays),
             positions: ClickedPosition::of(&plays),
             top_row: TopRowNeglect::of(&impressions, &plays),
-            catch_up: Vec::new(),
+            catch_up: SourceCatchUp::of(&videos, &signals, since, now),
         })
     }
 }

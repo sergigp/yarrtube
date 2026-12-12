@@ -1,17 +1,25 @@
 use super::dto::{
     ClickedPositionResponse, HomeMetricsQuery, HomeMetricsResponse, MetricsWeekResponse,
-    RowHitsResponse, TopRowResponse,
+    RowHitsResponse, SourceCatchUpResponse, TopRowResponse,
 };
 use super::*;
 use crate::application::http::test_support::home_signals_reader;
 use crate::domain::category::CategoryId;
+use crate::domain::channel::{Channel, ChannelHandle, VideoLimit};
+use crate::domain::channel_video::ChannelVideo;
 use crate::domain::home_visit::{HomeImpression, HomeRow, HomeSpot, HomeVisit, RowPosition};
+use crate::domain::playlist::PlaylistPath;
 use crate::domain::services::HomeMetricsReader;
 use crate::domain::services::{CategoryVideoCollector, VideoSearcher};
-use crate::domain::video::{Video, WatchedVia, YoutubeVideoId};
+use crate::domain::shared::{Quality, ReconcileInterval};
+
+use crate::domain::video::{EpisodeNumber, Video, WatchedVia, YoutubeVideoId};
+use crate::domain::video_metadata::VideoMetadata;
 use crate::domain::video_play::{NewVideoPlay, PlayOrigin, VideoPlay, VideoPlayId};
 use crate::infrastructure::repositories::sqlite_category_repository::SqliteCategoryRepository;
+use crate::infrastructure::repositories::sqlite_channel_repository::ChannelRepository;
 use crate::infrastructure::repositories::sqlite_channel_repository::SqliteChannelRepository;
+use crate::infrastructure::repositories::sqlite_channel_video_repository::ChannelVideoRepository;
 use crate::infrastructure::repositories::sqlite_channel_video_repository::SqliteChannelVideoRepository;
 use crate::infrastructure::repositories::sqlite_home_impression_repository::{
     HomeImpressionRepository, SqliteHomeImpressionRepository,
@@ -24,6 +32,7 @@ use crate::infrastructure::repositories::sqlite_playlist_video_repository::Sqlit
 use crate::infrastructure::repositories::sqlite_preferences_repository::SqlitePreferencesRepository;
 use crate::infrastructure::repositories::sqlite_video_categories_repository::SqliteVideoCategoriesRepository;
 use crate::infrastructure::repositories::sqlite_video_metadata_repository::SqliteVideoMetadataRepository;
+use crate::infrastructure::repositories::sqlite_video_metadata_repository::VideoMetadataRepository;
 use crate::infrastructure::repositories::sqlite_video_play_repository::{
     SqliteVideoPlayRepository, VideoPlayRepository,
 };
@@ -587,6 +596,63 @@ async fn it_should_not_count_a_card_seen_in_2_visits() {
     assert_eq!(response.top_row, top_row(1, 0));
 }
 
+#[tokio::test]
+async fn it_should_report_the_median_catch_up_delay_of_a_source() {
+    let db = TestDatabase::new();
+    [("v1", 18), ("v2", 20), ("v3", 30)]
+        .into_iter()
+        .for_each(|(youtube_id, delay)| {
+            publish(&db, "@aleix", youtube_id, WatchedVia::Playback, delay)
+        });
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.catch_up, vec![catch_up("@aleix", 3, 1200)]);
+}
+
+#[tokio::test]
+async fn it_should_leave_bulk_marks_out_of_catch_up() {
+    let db = TestDatabase::new();
+    ["v1", "v2"]
+        .into_iter()
+        .for_each(|youtube_id| publish(&db, "@aleix", youtube_id, WatchedVia::Bulk, 18));
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.catch_up, vec![]);
+}
+
+#[tokio::test]
+async fn it_should_list_the_5_sources_with_the_highest_affinity() {
+    let db = TestDatabase::new();
+    (1..=7).for_each(|watched| {
+        (0..7).for_each(|i| {
+            let via = if i < watched {
+                WatchedVia::Playback
+            } else {
+                WatchedVia::Plex
+            };
+            publish(
+                &db,
+                &format!("@channel{watched}"),
+                &format!("v{watched}-{i}"),
+                via,
+                10,
+            );
+        })
+    });
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(
+        response.catch_up,
+        (3..=7)
+            .rev()
+            .map(|watched| catch_up(&format!("@channel{watched}"), watched, 600))
+            .collect::<Vec<_>>()
+    );
+}
+
 async fn record(
     recorder: HomeVisitRecorder,
     visit_id: i64,
@@ -919,4 +985,73 @@ fn clicked(row: &'static str, position: u32, plays: u32) -> ClickedPositionRespo
 
 fn top_row(seen: u32, ignored: u32) -> TopRowResponse {
     TopRowResponse { seen, ignored }
+}
+
+/// A video of channel `handle` published 10 days ago and watched
+/// `delay_hours` later, marked as `via`.
+fn publish(db: &TestDatabase, handle: &str, youtube_id: &str, via: WatchedVia, delay_hours: i64) {
+    let published_at = days_ago(10);
+    let channels = SqliteChannelRepository::new(db.database());
+    let channel_id = ChannelHandle::new(handle).unwrap();
+    if channels.find(&channel_id).unwrap().is_none() {
+        channels.insert(&channel(handle)).unwrap();
+    }
+    let video = video(youtube_id)
+        .mark_downloaded(Quality::High, "video.mp4", None, Some(600), published_at)
+        .mark_watched(published_at + Duration::hours(delay_hours), via);
+    SqliteVideoRepository::new(db.database())
+        .insert(&video)
+        .unwrap();
+    SqliteChannelVideoRepository::new(db.database())
+        .save(&ChannelVideo::create(
+            channel_id,
+            video.id.clone(),
+            0,
+            now(),
+        ))
+        .unwrap();
+    let video_dir = tempfile::tempdir().unwrap();
+    SqliteVideoMetadataRepository::new(db.database())
+        .save(
+            &video.id,
+            &VideoMetadata::new(
+                youtube_id,
+                "",
+                handle,
+                handle,
+                published_at,
+                None,
+                Vec::new(),
+                youtube_id,
+                None,
+                youtube_id,
+                now(),
+            ),
+            &EpisodeNumber::from_columns(2026, 10101).unwrap(),
+            &video_dir.path().join("video.nfo"),
+        )
+        .unwrap();
+}
+
+/// A channel named as its handle.
+fn channel(handle: &str) -> Channel {
+    Channel::create(
+        ChannelHandle::new(handle).unwrap(),
+        handle,
+        format!("UC{handle}"),
+        Quality::High,
+        VideoLimit::new(10).unwrap(),
+        ReconcileInterval::default_interval(),
+        PlaylistPath::new(format!("creators/{}", &handle[1..])).unwrap(),
+        None,
+        now(),
+    )
+}
+
+fn catch_up(source_name: &str, watched: u32, median_delay_minutes: i64) -> SourceCatchUpResponse {
+    SourceCatchUpResponse {
+        source_name: source_name.to_string(),
+        watched,
+        median_delay_minutes,
+    }
 }
