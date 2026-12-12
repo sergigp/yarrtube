@@ -9368,6 +9368,89 @@ async fn it_should_explain_the_wildcard() {
     );
 }
 
+#[tokio::test]
+async fn it_should_sink_a_video_ignored_across_visits() {
+    let db = TestDatabase::new();
+    publish_quick(&db, "@somechannel", "other", 18);
+    let ignored = publish_quick(&db, "@somechannel", "ignored", 17);
+
+    let before = home_ids(&db).await.quick_watches;
+    show_in_visits(&db, &ignored, 4);
+    let after = home_ids(&db).await.quick_watches;
+
+    assert_eq!(
+        (before, after),
+        (
+            vec!["ignored".to_string(), "other".into()],
+            vec!["other".to_string(), "ignored".into()],
+        )
+    );
+}
+
+#[tokio::test]
+async fn it_should_leave_a_fatigued_out_video_out_of_ranked_rows_but_in_latest() {
+    let db = TestDatabase::new();
+    let ignored = publish_quick(&db, "@somechannel", "ignored", 18);
+    categorize_channel(&db, "Chess", "@somechannel");
+    show_in_visits(&db, &ignored, 8);
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(
+        home,
+        HomeIds {
+            latest: vec!["ignored".to_string()],
+            ..HomeIds::default()
+        }
+    );
+}
+
+#[tokio::test]
+async fn it_should_reset_fatigue_once_the_video_is_played() {
+    let db = TestDatabase::new();
+    let video = publish_quick(&db, "@somechannel", "replayed", 18);
+    show_in_visits(&db, &video, 8);
+    SqliteVideoRepository::new(db.database())
+        .update(&Video {
+            watch: WatchState {
+                last_played_at: Some(watched_timestamp() - chrono::Duration::minutes(30)),
+                ..WatchState::unwatched()
+            },
+            ..video
+        })
+        .unwrap();
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(home.quick_watches, ["replayed"]);
+}
+
+#[tokio::test]
+async fn it_should_leave_an_abandoned_video_out_of_continue_watching_and_ranked_rows() {
+    let db = TestDatabase::new();
+    let published_at = watched_timestamp() - chrono::Duration::days(5);
+    let video = Video {
+        watch: WatchState {
+            position: PlaybackPosition::new(720).unwrap(),
+            last_played_at: Some(watched_timestamp() - chrono::Duration::days(4)),
+            ..WatchState::unwatched()
+        },
+        ..lasting("abandoned", 10800, published_at)
+    };
+    save_published(&db, "@somechannel", &video, published_at);
+    categorize_channel(&db, "Chess", "@somechannel");
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(
+        home,
+        HomeIds {
+            latest: vec!["abandoned".to_string()],
+            ..HomeIds::default()
+        }
+    );
+}
+
 async fn favorite(video_favoriter: VideoFavoriter, id: &str) -> Result<StatusCode, ApiError> {
     favorite_video(State(video_favoriter), Path(id.to_string())).await
 }
@@ -10760,4 +10843,73 @@ async fn new_for_you_reasons(db: &TestDatabase) -> Vec<NewForYouReasonResponse> 
         .into_iter()
         .map(|video| video.reason)
         .collect()
+}
+
+/// A downloaded video of `duration_seconds`, synced at `created_at`.
+fn lasting(youtube_id: &str, duration_seconds: i64, created_at: DateTime<Utc>) -> Video {
+    new_video(
+        YoutubeVideoId::new(youtube_id).unwrap(),
+        youtube_id,
+        created_at,
+    )
+    .mark_downloaded(
+        Quality::High,
+        format!("{youtube_id}.mp4"),
+        None,
+        Some(duration_seconds),
+        created_at,
+    )
+}
+
+/// A 10-minute video of `handle`'s published and synced `age_hours` before
+/// the home is listed.
+fn publish_quick(db: &TestDatabase, handle: &str, youtube_id: &str, age_hours: i64) -> Video {
+    let published_at = watched_timestamp() - chrono::Duration::hours(age_hours);
+    let video = lasting(youtube_id, 600, published_at);
+    save_published(db, handle, &video, published_at);
+    video
+}
+
+/// A category called `name` having `handle`'s videos.
+fn categorize_channel(db: &TestDatabase, name: &str, handle: &str) {
+    let category = named_category(name, &[channel_member(handle)]);
+    SqliteCategoryRepository::new(db.database())
+        .insert(&category)
+        .unwrap();
+    categorize_source(db, &channel_member(handle), &[&category]);
+}
+
+/// Video ids of each home row, in order.
+#[derive(Debug, Default, PartialEq)]
+struct HomeIds {
+    new_for_you: Vec<String>,
+    continue_watching: Vec<String>,
+    categories: Vec<(String, Vec<String>)>,
+    quick_watches: Vec<String>,
+    latest: Vec<String>,
+}
+
+async fn home_ids(db: &TestDatabase) -> HomeIds {
+    let home = home(home_video_searcher(db)).await.unwrap();
+    let ids = |videos: Vec<HomeVideoResponse>| {
+        videos
+            .into_iter()
+            .map(|video| video.youtube_id)
+            .collect::<Vec<String>>()
+    };
+    HomeIds {
+        new_for_you: home
+            .new_for_you
+            .into_iter()
+            .map(|video| video.youtube_id)
+            .collect(),
+        continue_watching: ids(home.continue_watching),
+        categories: home
+            .categories
+            .into_iter()
+            .map(|category| (category.name, ids(category.videos)))
+            .collect(),
+        quick_watches: ids(home.quick_watches),
+        latest: ids(home.latest),
+    }
 }
