@@ -52,4 +52,13 @@ test('home recommendations: shows a fresh video of a watched channel first in Ne
   // a video that is gone.
   await page.getByRole('link', { name: 'Yarrtube', exact: true }).click()
   await expect(page.locator('video')).toHaveCount(0)
+
+  await page.getByRole('banner').getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+  await page.getByRole('link', { name: 'Home insights' }).click()
+  await expect(
+    page.getByText(
+      'Not enough data yet: the home had 1 visit in the last 8 weeks. Hit rates show from 5 visits.',
+    ),
+  ).toBeVisible()
 })

@@ -23,7 +23,7 @@
 
 ## End to end
 
-- [ ] Add the "Home insights" step to `shows a fresh video of a watched channel first in New for you and records its impression and play` in `e2e-tests/tests/homeRecommendations.spec.js`: open Settings → "Home insights" and see "Not enough data yet: the home had 1 visit in the last 8 weeks. Hit rates show from 5 visits."; `scripts/run-tests.sh --e2e` passes with route coverage.
+- [x] Add the "Home insights" step to `shows a fresh video of a watched channel first in New for you and records its impression and play` in `e2e-tests/tests/homeRecommendations.spec.js`: open Settings → "Home insights" and see "Not enough data yet: the home had 1 visit in the last 8 weeks. Hit rates show from 5 visits."; `scripts/run-tests.sh --e2e` passes with route coverage.
 
 ## Documentation
 
