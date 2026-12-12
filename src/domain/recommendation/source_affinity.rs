@@ -37,7 +37,7 @@ impl SourceAffinity {
             AffinityEvidence::Discard { discarded_at } => Some(*discarded_at),
             AffinityEvidence::Video { .. } => None,
         });
-        let weighed: Vec<(f64, f64)> = videos
+        let (credited, total) = videos
             .iter()
             .map(|video| (Self::weight(video.published_at, now), Self::credit(video)))
             .chain(
@@ -45,9 +45,9 @@ impl SourceAffinity {
                     .filter(|discarded_at| now - *discarded_at <= EVALUATED_AGE)
                     .map(|discarded_at| (Self::weight(discarded_at, now), PENALTY)),
             )
-            .collect();
-        let credited: f64 = weighed.iter().map(|(weight, credit)| weight * credit).sum();
-        let total: f64 = weighed.iter().map(|(weight, _)| weight).sum();
+            .fold((0.0_f64, 0.0_f64), |(credited, total), (weight, credit)| {
+                (credited + weight * credit, total + weight)
+            });
         let score = ((credited + PRIOR_CREDIT) / (total + PRIOR_WEIGHT)).clamp(0.0, 1.0);
         let watched = videos
             .iter()
@@ -255,6 +255,14 @@ mod tests {
         assert_eq!(
             SourceAffinity::of(&[watched(30, 8 * 24)], now()).score_per_mille,
             per_mille(0.5, 0.8)
+        );
+    }
+
+    #[test]
+    fn it_should_credit_a_watch_after_4_days_0_9() {
+        assert_eq!(
+            SourceAffinity::of(&[watched(30, 4 * 24)], now()).score_per_mille,
+            per_mille(0.5, 0.9)
         );
     }
 

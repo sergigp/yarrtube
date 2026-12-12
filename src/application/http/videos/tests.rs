@@ -9215,6 +9215,32 @@ async fn it_should_not_count_old_same_instant_marks_as_watches_for_new_for_you()
 }
 
 #[tokio::test]
+async fn it_should_count_old_marks_far_apart_as_watches_for_new_for_you() {
+    let db = TestDatabase::new();
+    marked_history(&db, "@marked", None, 3600);
+    publish(&db, "@marked", "new", 18, Watch::No);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, ["new"]);
+}
+
+#[tokio::test]
+async fn it_should_let_fatigue_outweigh_affinity_in_new_for_you() {
+    let db = TestDatabase::new();
+    follow(&db, "@fan");
+    history(&db, "@casual", 3);
+    let more_ignored = publish(&db, "@fan", "more-ignored", 1, Watch::No);
+    let less_ignored = publish(&db, "@casual", "less-ignored", 1, Watch::No);
+    show_in_visits(&db, &more_ignored, 6);
+    show_in_visits(&db, &less_ignored, 4);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, ["less-ignored", "more-ignored"]);
+}
+
+#[tokio::test]
 async fn it_should_drop_a_source_from_new_for_you_once_its_new_videos_go_unwatched() {
     let db = TestDatabase::new();
     faded_source(&db, "@faded");

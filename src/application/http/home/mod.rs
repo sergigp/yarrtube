@@ -2,11 +2,8 @@ pub mod dto;
 
 use super::blocking::run_blocking;
 use super::error::ApiError;
-use super::validation::{MISSING_ROW, MISSING_ROW_POSITION, MISSING_VIDEO_ID, required};
-use crate::domain::category::CategoryId;
-use crate::domain::home_visit::{
-    HomeRow, HomeSpot, HomeVisitId, OpenHomeVisitError, RecordImpressionError, RowPosition,
-};
+use super::validation::{MISSING_VIDEO_ID, home_spot_of, required};
+use crate::domain::home_visit::{HomeVisitId, OpenHomeVisitError, RecordImpressionError};
 use crate::domain::services::{HomeVisitRecorder, HomeVisitRecorderApi};
 use crate::domain::video::VideoId;
 use axum::Json;
@@ -32,14 +29,7 @@ pub async fn record_home_impression(
 ) -> Result<StatusCode, ApiError> {
     let visit_id = HomeVisitId::new(id)?;
     let video_id = VideoId::new(required(request.video_id, MISSING_VIDEO_ID)?)?;
-    let category_id = request.category_id.map(CategoryId::new).transpose()?;
-    let row = HomeRow::new(&required(request.row, MISSING_ROW)?, category_id)?;
-    let position = RowPosition::new(required(request.position, MISSING_ROW_POSITION)?)?;
-    let spot = HomeSpot {
-        visit_id,
-        row,
-        position,
-    };
+    let spot = home_spot_of(visit_id, request.row, request.position, request.category_id)?;
 
     run_blocking(move || home_visit_recorder.record_impression(&video_id, spot))
         .await?

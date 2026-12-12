@@ -178,6 +178,11 @@ mod tests {
     }
 
     #[test]
+    fn it_should_not_abandon_a_video_dropped_exactly_3_days_ago() {
+        assert!(!played(120, 3).is_abandoned(Some(1200), now()));
+    }
+
+    #[test]
     fn it_should_not_abandon_a_video_played_past_10_percent() {
         assert!(!played(180, 4).is_abandoned(Some(1200), now()));
     }

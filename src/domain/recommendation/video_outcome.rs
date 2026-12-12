@@ -68,6 +68,19 @@ mod tests {
     }
 
     #[test]
+    fn it_should_not_count_a_played_video_as_half_watched_if_duration_zero() {
+        let zero_long = Video {
+            download: Video::create(YoutubeVideoId::new("vid1").unwrap(), "Video", now())
+                .start_download(now())
+                .mark_downloaded(Quality::High, "Video.mp4", None, Some(0), now())
+                .download,
+            ..played(0, an_hour_ago())
+        };
+
+        assert_eq!(outcome(zero_long), VideoOutcome::NotWatched);
+    }
+
+    #[test]
     fn it_should_not_count_bulk_or_plex_watches() {
         assert_eq!(
             [WatchedVia::Bulk, WatchedVia::Plex]

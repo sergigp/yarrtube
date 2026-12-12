@@ -62,6 +62,15 @@ mod tests {
     }
 
     #[test]
+    fn it_should_not_count_a_visit_seen_as_the_video_was_played() {
+        let impressions = [seen(1, 2)];
+
+        let fatigue = VideoFatigue::of(&impressions, Some(days_ago(2)), now());
+
+        assert_eq!(fatigue, VideoFatigue::none());
+    }
+
+    #[test]
     fn it_should_count_each_visit_once() {
         let impressions = [seen(1, 2), seen(1, 2), seen(2, 1)];
 

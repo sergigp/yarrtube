@@ -3,12 +3,12 @@ pub mod dto;
 use super::blocking::run_blocking;
 use super::error::ApiError;
 use super::validation::{
-    MISSING_HOME_VISIT, MISSING_ORIGIN, MISSING_POSITION, MISSING_ROW, MISSING_ROW_POSITION,
-    MISSING_SEARCH_TEXT, MISSING_WAS_WATCHED, required,
+    MISSING_HOME_VISIT, MISSING_ORIGIN, MISSING_POSITION, MISSING_SEARCH_TEXT, MISSING_WAS_WATCHED,
+    home_spot_of, required,
 };
 use crate::domain::category::CategoryId;
 use crate::domain::channel::ChannelHandle;
-use crate::domain::home_visit::{HomeRow, HomeSpot, HomeVisitId, RowPosition};
+use crate::domain::home_visit::{HomeSpot, HomeVisitId};
 use crate::domain::playlist::PlaylistId;
 use crate::domain::services::{
     SubtitleReader, SubtitleReaderApi, VideoCategoryChoiceSearcher, VideoCategoryChoiceSearcherApi,
@@ -141,10 +141,10 @@ pub async fn record_video_progress(
 pub async fn start_video_play(
     State(video_play_recorder): State<VideoPlayRecorder>,
     Path(id): Path<String>,
-    Json(request): Json<StartPlayRequest>,
+    Json(mut request): Json<StartPlayRequest>,
 ) -> Result<(StatusCode, Json<StartPlayResponse>), ApiError> {
     let id = VideoId::new(id)?;
-    let kind = required(request.origin.clone(), MISSING_ORIGIN)?;
+    let kind = required(request.origin.take(), MISSING_ORIGIN)?;
     let spot = home_spot(&kind, request)?;
     let origin = PlayOrigin::new(&kind, spot)?;
 
@@ -347,14 +347,7 @@ fn home_spot(kind: &str, request: StartPlayRequest) -> Result<Option<HomeSpot>, 
         return Ok(None);
     }
     let visit_id = HomeVisitId::new(required(request.visit_id, MISSING_HOME_VISIT)?)?;
-    let category_id = request.category_id.map(CategoryId::new).transpose()?;
-    let row = HomeRow::new(&required(request.row, MISSING_ROW)?, category_id)?;
-    let position = RowPosition::new(required(request.position, MISSING_ROW_POSITION)?)?;
-    Ok(Some(HomeSpot {
-        visit_id,
-        row,
-        position,
-    }))
+    home_spot_of(visit_id, request.row, request.position, request.category_id).map(Some)
 }
 
 /// Maps a failed favorite or unfavorite, the same for both routes.

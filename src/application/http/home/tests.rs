@@ -1,5 +1,6 @@
 use super::*;
-use crate::domain::home_visit::{HomeImpression, HomeVisit};
+use crate::domain::category::CategoryId;
+use crate::domain::home_visit::{HomeImpression, HomeRow, HomeSpot, HomeVisit, RowPosition};
 use crate::domain::video::{Video, YoutubeVideoId};
 use crate::domain::video_play::{NewVideoPlay, PlayOrigin, VideoPlayId};
 use crate::infrastructure::repositories::sqlite_home_impression_repository::{

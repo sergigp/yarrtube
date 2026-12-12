@@ -1,4 +1,6 @@
 use super::error::ApiError;
+use crate::domain::category::CategoryId;
+use crate::domain::home_visit::{HomeRow, HomeSpot, HomeVisitId, RowPosition};
 
 pub const MISSING_VIDEO_ID: &str = "video_id is required";
 pub const MISSING_ROW: &str = "row is required";
@@ -17,4 +19,22 @@ pub const MISSING_WAS_WATCHED: &str = "Whether the video was watched must be sta
 /// `400 Bad Request` whose message is `missing_message` when it is absent.
 pub fn required<T>(value: Option<T>, missing_message: &str) -> Result<T, ApiError> {
     value.ok_or_else(|| ApiError::bad_request(missing_message))
+}
+
+/// The home card at `row` (of category `category_id`, for the category row)
+/// and `position` in visit `visit_id`, from a request's raw fields.
+pub fn home_spot_of(
+    visit_id: HomeVisitId,
+    row: Option<String>,
+    position: Option<i64>,
+    category_id: Option<String>,
+) -> Result<HomeSpot, ApiError> {
+    let category_id = category_id.map(CategoryId::new).transpose()?;
+    let row = HomeRow::new(&required(row, MISSING_ROW)?, category_id)?;
+    let position = RowPosition::new(required(position, MISSING_ROW_POSITION)?)?;
+    Ok(HomeSpot {
+        visit_id,
+        row,
+        position,
+    })
 }
