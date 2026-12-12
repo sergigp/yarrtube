@@ -93,17 +93,21 @@ impl HomeSignalsReader {
     ) -> anyhow::Result<HashMap<ShowKey, SourceAffinity>> {
         let all: Vec<Video> = videos.iter().map(|sourced| sourced.video.clone()).collect();
         let legacy_bulk = LegacyBulkMarks::among(&all);
-        let mut evidence: HashMap<ShowKey, Vec<AffinityEvidence>> = HashMap::new();
-        for sourced in videos {
-            let of_source = evidence.entry(sourced.source.show_key()).or_default();
-            if let Some(published_at) = published_at.get(&sourced.video.youtube_id) {
-                of_source.push(AffinityEvidence::Video {
-                    published_at: *published_at,
-                    outcome: VideoOutcome::of(&sourced.video, &legacy_bulk, now),
-                    favorite: sourced.video.favorited_at.is_some(),
-                });
-            }
-        }
+        let evidence =
+            videos.iter().fold(
+                HashMap::<ShowKey, Vec<AffinityEvidence>>::new(),
+                |mut evidence, sourced| {
+                    let of_source = evidence.entry(sourced.source.show_key()).or_default();
+                    of_source.extend(published_at.get(&sourced.video.youtube_id).map(
+                        |published_at| AffinityEvidence::Video {
+                            published_at: *published_at,
+                            outcome: VideoOutcome::of(&sourced.video, &legacy_bulk, now),
+                            favorite: sourced.video.favorited_at.is_some(),
+                        },
+                    ));
+                    evidence
+                },
+            );
         evidence
             .into_iter()
             .map(|(source, mut evidence)| {
@@ -125,16 +129,20 @@ impl HomeSignalsReader {
         videos: &[SourcedVideo],
         now: DateTime<Utc>,
     ) -> anyhow::Result<HashMap<YoutubeVideoId, VideoFatigue>> {
-        let mut impressions: HashMap<YoutubeVideoId, Vec<HomeImpression>> = HashMap::new();
-        for impression in self
+        let impressions = self
             .home_impression_repository
             .list_seen_since(now - IMPRESSIONS_REMEMBERED)?
-        {
-            impressions
-                .entry(impression.youtube_id.clone())
-                .or_default()
-                .push(impression);
-        }
+            .into_iter()
+            .fold(
+                HashMap::<YoutubeVideoId, Vec<HomeImpression>>::new(),
+                |mut impressions, impression| {
+                    impressions
+                        .entry(impression.youtube_id.clone())
+                        .or_default()
+                        .push(impression);
+                    impressions
+                },
+            );
         Ok(videos
             .iter()
             .filter_map(|sourced| {
