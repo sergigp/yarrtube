@@ -1,4 +1,7 @@
-use super::dto::{HomeMetricsQuery, HomeMetricsResponse, MetricsWeekResponse, TopRowResponse};
+use super::dto::{
+    ClickedPositionResponse, HomeMetricsQuery, HomeMetricsResponse, MetricsWeekResponse,
+    RowHitsResponse, TopRowResponse,
+};
 use super::*;
 use crate::application::http::test_support::home_signals_reader;
 use crate::domain::category::CategoryId;
@@ -240,7 +243,7 @@ async fn it_should_fail_to_record_an_impression_if_row_unknown() {
     assert_eq!(
         response,
         Err(ApiError::bad_request(
-            "Row must be one of new_for_you, listen, focus, continue_watching, category, quick_watches or latest (got \"sidebar\")"
+            "Row must be one of new_for_you, wildcard, listen, focus, continue_watching, category, quick_watches or latest (got \"sidebar\")"
         ))
     );
 }
@@ -452,6 +455,84 @@ async fn it_should_fail_to_read_metrics_if_weeks_out_of_range() {
         Err(ApiError::bad_request(
             "Weeks must be between 1 and 25 (got 26)"
         ))
+    );
+}
+
+#[tokio::test]
+async fn it_should_count_seen_plays_and_hits_per_row() {
+    let db = TestDatabase::new();
+    let visit = seed_recent_visit(&db);
+    ["v1", "v2", "v3", "v4"]
+        .into_iter()
+        .for_each(|youtube_id| seed_impression(&db, visit, youtube_id, HomeRow::NewForYou));
+    seed_row_play(&db, visit, HomeRow::NewForYou, 0, "v1", true);
+    seed_row_play(&db, visit, HomeRow::NewForYou, 1, "v2", false);
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.rows, vec![row("new_for_you", 4, 2, 1)]);
+}
+
+#[tokio::test]
+async fn it_should_count_the_wildcard_as_its_own_row() {
+    let db = TestDatabase::new();
+    let visit = seed_recent_visit(&db);
+    seed_impression(&db, visit, "v1", HomeRow::NewForYou);
+    seed_impression(&db, visit, "v2", HomeRow::Wildcard);
+    seed_row_play(&db, visit, HomeRow::Wildcard, 2, "v2", true);
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(
+        response.rows,
+        vec![row("new_for_you", 1, 0, 0), row("wildcard", 1, 1, 1)]
+    );
+}
+
+#[tokio::test]
+async fn it_should_merge_category_sections_into_one_row() {
+    let db = TestDatabase::new();
+    let visit = seed_recent_visit(&db);
+    let category = |id: &str| HomeRow::Category(CategoryId::new(id).unwrap());
+    seed_row_play(&db, visit, category("chess"), 0, "v1", false);
+    seed_row_play(&db, visit, category("cooking"), 0, "v2", false);
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.rows, vec![row("category", 0, 2, 0)]);
+}
+
+#[tokio::test]
+async fn it_should_list_mood_rows_only_if_used() {
+    let db = TestDatabase::new();
+    let visit = seed_recent_visit(&db);
+    seed_impression(&db, visit, "v1", HomeRow::Listen);
+    seed_row_play(&db, visit, HomeRow::Listen, 0, "v1", true);
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.rows, vec![row("listen", 1, 1, 1)]);
+}
+
+#[tokio::test]
+async fn it_should_count_home_plays_per_row_and_position() {
+    let db = TestDatabase::new();
+    let visit = seed_recent_visit(&db);
+    seed_row_play(&db, visit, HomeRow::Latest, 2, "v1", false);
+    seed_row_play(&db, visit, HomeRow::NewForYou, 4, "v2", false);
+    ["v3", "v4", "v5"]
+        .into_iter()
+        .for_each(|youtube_id| seed_row_play(&db, visit, HomeRow::NewForYou, 0, youtube_id, false));
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(
+        response.positions,
+        vec![
+            clicked("new_for_you", 0, 3),
+            clicked("new_for_you", 4, 1),
+            clicked("latest", 2, 1),
+        ]
     );
 }
 
@@ -735,4 +816,52 @@ fn any_metrics_reader() -> HomeMetricsReader {
         home_signals_reader(unused_connection(), now()),
         Arc::new(FixedClock(now())),
     )
+}
+
+/// A visit started an hour ago.
+fn seed_recent_visit(db: &TestDatabase) -> HomeVisitId {
+    let visits = SqliteHomeVisitRepository::new(db.database());
+    seed_visit(&visits, minutes_ago(60), minutes_ago(60)).id
+}
+
+fn seed_impression(db: &TestDatabase, visit_id: HomeVisitId, youtube_id: &str, row: HomeRow) {
+    SqliteHomeImpressionRepository::new(db.database())
+        .insert(&HomeImpression {
+            spot: HomeSpot {
+                row,
+                ..impression(visit_id, youtube_id, minutes_ago(60)).spot
+            },
+            ..impression(visit_id, youtube_id, minutes_ago(60))
+        })
+        .unwrap();
+}
+
+/// A play from a card of an hour ago, half watched 10 minutes later if `hit`.
+fn seed_row_play(
+    db: &TestDatabase,
+    visit_id: HomeVisitId,
+    row: HomeRow,
+    position: i64,
+    youtube_id: &str,
+    hit: bool,
+) {
+    let play = home_play(visit_id, row, position, youtube_id, minutes_ago(60));
+    seed_play(db, play, hit.then(|| Duration::minutes(10)));
+}
+
+fn row(row: &'static str, cards_seen: u32, plays: u32, hits: u32) -> RowHitsResponse {
+    RowHitsResponse {
+        row,
+        cards_seen,
+        plays,
+        hits,
+    }
+}
+
+fn clicked(row: &'static str, position: u32, plays: u32) -> ClickedPositionResponse {
+    ClickedPositionResponse {
+        row,
+        position,
+        plays,
+    }
 }

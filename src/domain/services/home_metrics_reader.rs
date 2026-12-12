@@ -1,5 +1,6 @@
 use crate::domain::home_metrics::{
-    HomeMetrics, MetricsWeeks, ReadHomeMetricsError, TopRowNeglect, WeeklyHits,
+    ClickedPosition, HomeMetrics, MetricsWeeks, ReadHomeMetricsError, RowHits, TopRowNeglect,
+    WeeklyHits,
 };
 use crate::domain::services::{HomeSignalsReader, VideoSearcher};
 use crate::infrastructure::repositories::sqlite_home_impression_repository::HomeImpressionRepository;
@@ -57,10 +58,14 @@ impl HomeMetricsReaderApi for HomeMetricsReader {
             .video_play_repository
             .list_started_since(since)
             .map_err(ReadHomeMetricsError::Repository)?;
+        let impressions = self
+            .home_impression_repository
+            .list_seen_since(since)
+            .map_err(ReadHomeMetricsError::Repository)?;
         Ok(HomeMetrics {
             weeks: WeeklyHits::of(&visits, &plays, &weeks, now),
-            rows: Vec::new(),
-            positions: Vec::new(),
+            rows: RowHits::of(&impressions, &plays),
+            positions: ClickedPosition::of(&plays),
             top_row: TopRowNeglect {
                 seen: 0,
                 ignored: 0,
