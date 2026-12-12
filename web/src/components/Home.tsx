@@ -4,6 +4,7 @@ import { useCategories, useCategoriesShown, usePreferences, useRecentVideos } fr
 import { recordHomeImpression } from '@/api/client'
 import type { HomeRow, HomeVideo } from '@/api/types'
 import { useHomeVisit } from '@/hooks/useHomeVisit'
+import { reasonText } from '@/lib/newForYouReason'
 import type { PlayOriginState } from '@/lib/playOrigin'
 import type { VideoGridLayout } from '@/lib/videoGridLayout'
 import type { CategoryChip } from './CategoryChips'
@@ -21,6 +22,7 @@ interface HomeSectionProps {
   /** Category chips for the cards, on the sections mixing categories. */
   chips?: Map<string, CategoryChip>
   hideWhenEmpty?: boolean
+  reasonOf?: (video: HomeVideo) => string | null
   onCardSeen?: (video: HomeVideo, index: number) => void
   linkStateOf?: (video: HomeVideo, index: number) => PlayOriginState | undefined
 }
@@ -39,6 +41,7 @@ function HomeSection({
   layout,
   chips,
   hideWhenEmpty,
+  reasonOf,
   onCardSeen,
   linkStateOf,
 }: HomeSectionProps) {
@@ -69,13 +72,16 @@ function HomeSection({
           Failed to load {name}: {error.message}
         </p>
       )}
-      {!error && videos && <VideoGrid
+      {!error && videos && (
+        <VideoGrid
           videos={videos}
           chips={chips}
           layout={layout}
+          reasonOf={reasonOf}
           onCardSeen={onCardSeen}
           linkStateOf={linkStateOf}
-        />}
+        />
+      )}
     </section>
   )
 }
@@ -199,6 +205,10 @@ export function Home() {
       categorySections.some((category) => category.videos.length > 0) ||
       home.quick_watches.length > 0)
 
+  const reasons = new Map<HomeVideo, string>(
+    home?.new_for_you.map((video) => [video, reasonText(video.reason, video.source.name)]),
+  )
+
   if (!home && !error) {
     return <HomeSkeleton />
   }
@@ -209,6 +219,7 @@ export function Home() {
         title="New for you"
         name="new videos for you"
         videos={home?.new_for_you}
+        reasonOf={(video) => reasons.get(video) ?? null}
         error={error}
         layout="shelf"
         chips={chips}

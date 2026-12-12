@@ -52,6 +52,7 @@ export function VideoGrid({
   videoPathOf,
   labelOf,
   keptOf,
+  reasonOf,
   onCardSeen,
   linkStateOf,
 }: VideoGridProps) {
@@ -69,6 +70,7 @@ export function VideoGrid({
             : playlistPath(video.source.id)
         const age = formatAge(video.published_at)
         const kept = keptOf?.(video) ?? false
+        const reason = reasonOf?.(video)
         return (
           <CardItem
             onSeen={onCardSeen && (() => onCardSeen(video, index))}
@@ -154,6 +156,7 @@ export function VideoGrid({
                       </span>
                     )}
                   </p>
+                  {reason && <p className="text-xs text-muted-foreground/80">{reason}</p>}
                   {chips && <CategoryChips categoryIds={video.category_ids} chips={chips} />}
                 </div>
                 <VideoActionsMenu

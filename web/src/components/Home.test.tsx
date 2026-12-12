@@ -696,6 +696,94 @@ describe('Home visits and impressions', () => {
       { video_id: 'v1', row: 'category', position: 0, category_id: 'chess' },
     ])
   })
+
+  it('shows new for you above every other section', async () => {
+    mockHomeApi({
+      'GET /api/videos/home': {
+        new_for_you: [aNewForYouVideo({ title: 'Just For Me' })],
+        continue_watching: [aHomeVideo({ title: 'Half Watched', position_seconds: 60 })],
+        categories: [],
+        quick_watches: [],
+        latest: [],
+      },
+    })
+
+    renderWithProviders(<Home />)
+
+    await screen.findByText('Just For Me')
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(['New for you', 'Continue watching'])
+  })
+
+  it('shows the reason of each new for you card', async () => {
+    const source: HomeVideoSource = {
+      ...aHomeVideo().source,
+      name: 'GothamChess',
+    }
+    mockHomeApi({
+      'GET /api/videos/home': {
+        new_for_you: [
+          aNewForYouVideo({
+            title: 'Most Watched',
+            source,
+            reason: { kind: 'high_affinity', watched_share: 0.8 },
+          }),
+          aNewForYouVideo({
+            title: 'Followed',
+            source,
+            reason: { kind: 'fresh_from_followed' },
+          }),
+          aNewForYouVideo({ title: 'Other', reason: { kind: 'wildcard' } }),
+        ],
+        continue_watching: [],
+        categories: [],
+        quick_watches: [],
+        latest: [],
+      },
+    })
+
+    renderWithProviders(<Home />)
+
+    await screen.findByText('Most Watched')
+    expect(screen.getByText("You watch most of GothamChess's videos")).toBeInTheDocument()
+    expect(screen.getByText('New from GothamChess, which you keep up with')).toBeInTheDocument()
+    expect(screen.getByText('Something different')).toBeInTheDocument()
+  })
+
+  it('shows no reason on cards of other sections', async () => {
+    mockHomeApi({
+      'GET /api/videos/home': {
+        new_for_you: [],
+        continue_watching: [aHomeVideo({ title: 'Half Watched', position_seconds: 60 })],
+        categories: [],
+        quick_watches: [aHomeVideo({ title: 'Short One' })],
+        latest: [aHomeVideo({ title: 'Fresh Video' })],
+      },
+    })
+
+    renderWithProviders(<Home />)
+
+    await screen.findByText('Short One')
+    expect(screen.queryByText(/Something different|which you keep up|You watch most/)).toBeNull()
+  })
+
+  it('hides new for you when it has no videos', async () => {
+    mockHomeApi({
+      'GET /api/videos/home': {
+        new_for_you: [],
+        continue_watching: [],
+        categories: [],
+        quick_watches: [],
+        latest: [aHomeVideo({ title: 'Fresh Video' })],
+      },
+    })
+
+    renderWithProviders(<Home />)
+
+    await screen.findByText('Fresh Video')
+    expect(screen.queryByText('New for you')).not.toBeInTheDocument()
+  })
 })
 
 const IMPRESSIONS = '/api/home/visits/1/impressions'
