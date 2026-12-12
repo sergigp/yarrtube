@@ -30,7 +30,12 @@ impl WeeklyHits {
             .filter(|play| is_home_hit(play))
             .filter_map(|play| play.origin.home_spot().map(|spot| spot.visit_id))
             .collect();
-        vec![Self::between(visits, &hit_visits, now - WEEK, now)]
+        (0..weeks.value() as i32)
+            .map(|ago| {
+                let ends_at = now - WEEK * ago;
+                Self::between(visits, &hit_visits, ends_at - WEEK, ends_at)
+            })
+            .collect()
     }
 
     fn between(

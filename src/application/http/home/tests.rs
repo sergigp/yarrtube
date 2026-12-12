@@ -1,4 +1,4 @@
-use super::dto::{HomeMetricsQuery, HomeMetricsResponse, MetricsWeekResponse};
+use super::dto::{HomeMetricsQuery, HomeMetricsResponse, MetricsWeekResponse, TopRowResponse};
 use super::*;
 use crate::application::http::test_support::home_signals_reader;
 use crate::domain::category::CategoryId;
@@ -384,6 +384,77 @@ async fn it_should_not_count_a_play_from_elsewhere_as_a_hit() {
     assert_eq!(response.weeks.first(), Some(&week(0, 1, 0)));
 }
 
+#[tokio::test]
+async fn it_should_list_8_empty_weeks_if_nothing_recorded() {
+    let db = TestDatabase::new();
+
+    let response = metrics(metrics_reader(&db), None).await;
+
+    assert_eq!(
+        response,
+        Ok(HomeMetricsResponse {
+            weeks: (0..8).map(|ago| week(ago, 0, 0)).collect(),
+            rows: vec![],
+            positions: vec![],
+            top_row: TopRowResponse {
+                seen: 0,
+                ignored: 0
+            },
+            catch_up: vec![],
+        })
+    );
+}
+
+#[tokio::test]
+async fn it_should_count_visits_and_hits_per_week_newest_first() {
+    let db = TestDatabase::new();
+    let visits = SqliteHomeVisitRepository::new(db.database());
+    [9, 9, 2, 2, 2].into_iter().for_each(|days| {
+        seed_visit(&visits, days_ago(days), days_ago(days));
+    });
+    [(1, "v1"), (2, "v2"), (3, "v3")]
+        .into_iter()
+        .for_each(|(visit_id, youtube_id)| {
+            let at = days_ago(if visit_id <= 2 { 9 } else { 2 });
+            let visit_id = HomeVisitId::new(visit_id).unwrap();
+            let play = home_play(visit_id, HomeRow::Latest, 0, youtube_id, at);
+            seed_play(&db, play, Some(Duration::minutes(10)));
+        });
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(
+        response.weeks.get(..2),
+        Some([week(0, 3, 1), week(1, 2, 2)].as_slice())
+    );
+}
+
+#[tokio::test]
+async fn it_should_leave_visits_before_the_window_out() {
+    let db = TestDatabase::new();
+    seed_visit(
+        &SqliteHomeVisitRepository::new(db.database()),
+        days_ago(15),
+        days_ago(15),
+    );
+
+    let response = metrics(metrics_reader(&db), Some("2")).await.unwrap();
+
+    assert_eq!(response.weeks, vec![week(0, 0, 0), week(1, 0, 0)]);
+}
+
+#[tokio::test]
+async fn it_should_fail_to_read_metrics_if_weeks_out_of_range() {
+    let response = metrics(any_metrics_reader(), Some("26")).await;
+
+    assert_eq!(
+        response,
+        Err(ApiError::bad_request(
+            "Weeks must be between 1 and 25 (got 26)"
+        ))
+    );
+}
+
 async fn record(
     recorder: HomeVisitRecorder,
     visit_id: i64,
@@ -630,4 +701,38 @@ fn week(weeks_ago: i64, visits: u32, hits: u32) -> MetricsWeekResponse {
         visits,
         hits,
     }
+}
+
+/// A reader for tests whose request is rejected before reaching it, on an
+/// unmigrated in-memory database.
+fn any_metrics_reader() -> HomeMetricsReader {
+    let video_searcher = VideoSearcher::new(
+        Arc::new(SqlitePlaylistRepository::new(unused_connection())),
+        Arc::new(SqlitePlaylistVideoRepository::new(unused_connection())),
+        Arc::new(SqliteChannelRepository::new(unused_connection())),
+        Arc::new(SqliteChannelVideoRepository::new(unused_connection())),
+        Arc::new(SqliteVideoRepository::new(unused_connection())),
+        Arc::new(SqliteVideoMetadataRepository::new(unused_connection())),
+        Arc::new(FixedClock(now())),
+        Arc::new(SqliteCategoryRepository::new(unused_connection())),
+        CategoryVideoCollector::new(
+            Arc::new(SqliteChannelRepository::new(unused_connection())),
+            Arc::new(SqliteChannelVideoRepository::new(unused_connection())),
+            Arc::new(SqlitePlaylistRepository::new(unused_connection())),
+            Arc::new(SqlitePlaylistVideoRepository::new(unused_connection())),
+            Arc::new(SqliteVideoRepository::new(unused_connection())),
+            Arc::new(SqliteVideoCategoriesRepository::new(unused_connection())),
+        ),
+        Arc::new(SqlitePreferencesRepository::new(unused_connection())),
+        Arc::new(SqliteVideoSummaryRepository::new(unused_connection())),
+        home_signals_reader(unused_connection(), now()),
+    );
+    HomeMetricsReader::new(
+        Arc::new(SqliteHomeVisitRepository::new(unused_connection())),
+        Arc::new(SqliteHomeImpressionRepository::new(unused_connection())),
+        Arc::new(SqliteVideoPlayRepository::new(unused_connection())),
+        video_searcher,
+        home_signals_reader(unused_connection(), now()),
+        Arc::new(FixedClock(now())),
+    )
 }

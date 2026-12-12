@@ -28,3 +28,41 @@ impl MetricsWeeks {
         self.0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_accept_1_to_25_weeks() {
+        assert_eq!(
+            ["1", "25"].map(MetricsWeeks::new),
+            [Ok(MetricsWeeks(1)), Ok(MetricsWeeks(25))]
+        );
+    }
+
+    #[test]
+    fn it_should_fail_if_weeks_out_of_range() {
+        assert_eq!(
+            ["0", "26"].map(MetricsWeeks::new),
+            [
+                Err(ValidationError(
+                    "Weeks must be between 1 and 25 (got 0)".into()
+                )),
+                Err(ValidationError(
+                    "Weeks must be between 1 and 25 (got 26)".into()
+                )),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_fail_if_weeks_not_a_number() {
+        assert_eq!(
+            MetricsWeeks::new("many"),
+            Err(ValidationError(
+                "Weeks must be between 1 and 25 (got \"many\")".into()
+            ))
+        );
+    }
+}
