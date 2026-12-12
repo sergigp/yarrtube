@@ -1,20 +1,33 @@
+use super::dto::{HomeMetricsQuery, HomeMetricsResponse, MetricsWeekResponse};
 use super::*;
+use crate::application::http::test_support::home_signals_reader;
 use crate::domain::category::CategoryId;
 use crate::domain::home_visit::{HomeImpression, HomeRow, HomeSpot, HomeVisit, RowPosition};
-use crate::domain::video::{Video, YoutubeVideoId};
-use crate::domain::video_play::{NewVideoPlay, PlayOrigin, VideoPlayId};
+use crate::domain::services::HomeMetricsReader;
+use crate::domain::services::{CategoryVideoCollector, VideoSearcher};
+use crate::domain::video::{Video, WatchedVia, YoutubeVideoId};
+use crate::domain::video_play::{NewVideoPlay, PlayOrigin, VideoPlay, VideoPlayId};
+use crate::infrastructure::repositories::sqlite_category_repository::SqliteCategoryRepository;
+use crate::infrastructure::repositories::sqlite_channel_repository::SqliteChannelRepository;
+use crate::infrastructure::repositories::sqlite_channel_video_repository::SqliteChannelVideoRepository;
 use crate::infrastructure::repositories::sqlite_home_impression_repository::{
     HomeImpressionRepository, SqliteHomeImpressionRepository,
 };
 use crate::infrastructure::repositories::sqlite_home_visit_repository::{
     HomeVisitRepository, SqliteHomeVisitRepository,
 };
+use crate::infrastructure::repositories::sqlite_playlist_repository::SqlitePlaylistRepository;
+use crate::infrastructure::repositories::sqlite_playlist_video_repository::SqlitePlaylistVideoRepository;
+use crate::infrastructure::repositories::sqlite_preferences_repository::SqlitePreferencesRepository;
+use crate::infrastructure::repositories::sqlite_video_categories_repository::SqliteVideoCategoriesRepository;
+use crate::infrastructure::repositories::sqlite_video_metadata_repository::SqliteVideoMetadataRepository;
 use crate::infrastructure::repositories::sqlite_video_play_repository::{
     SqliteVideoPlayRepository, VideoPlayRepository,
 };
 use crate::infrastructure::repositories::sqlite_video_repository::{
     SqliteVideoRepository, VideoRepository,
 };
+use crate::infrastructure::repositories::sqlite_video_summary_repository::SqliteVideoSummaryRepository;
 use crate::infrastructure::shared::sqlite_connection::TestDatabase;
 use crate::infrastructure::shared::system_clock::FixedClock;
 use chrono::{DateTime, Duration, Utc};
@@ -266,6 +279,111 @@ async fn it_should_fail_to_record_an_impression_if_video_not_found() {
     );
 }
 
+#[tokio::test]
+async fn it_should_count_a_visit_as_a_hit_if_a_home_play_passed_half() {
+    let db = TestDatabase::new();
+    let visit = seed_visit(
+        &SqliteHomeVisitRepository::new(db.database()),
+        minutes_ago(60),
+        minutes_ago(60),
+    );
+    let play = home_play(visit.id, HomeRow::NewForYou, 0, "v1", minutes_ago(60));
+    seed_play(&db, play, Some(Duration::minutes(10)));
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.weeks.first(), Some(&week(0, 1, 1)));
+}
+
+#[tokio::test]
+async fn it_should_not_count_a_hit_if_the_video_was_only_marked_watched() {
+    let db = TestDatabase::new();
+    let visit = seed_visit(
+        &SqliteHomeVisitRepository::new(db.database()),
+        minutes_ago(60),
+        minutes_ago(60),
+    );
+    SqliteVideoRepository::new(db.database())
+        .insert(&video("v1").mark_watched(minutes_ago(50), WatchedVia::Manual))
+        .unwrap();
+    let play = home_play(visit.id, HomeRow::NewForYou, 0, "v1", minutes_ago(60));
+    seed_play(&db, play, None);
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.weeks.first(), Some(&week(0, 1, 0)));
+}
+
+#[tokio::test]
+async fn it_should_count_a_hit_reached_after_the_visit_within_12_hours() {
+    let db = TestDatabase::new();
+    let visit = seed_visit(
+        &SqliteHomeVisitRepository::new(db.database()),
+        minutes_ago(360),
+        minutes_ago(360),
+    );
+    let play = home_play(visit.id, HomeRow::Latest, 0, "v1", minutes_ago(360));
+    seed_play(&db, play, Some(Duration::hours(5)));
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.weeks.first(), Some(&week(0, 1, 1)));
+}
+
+#[tokio::test]
+async fn it_should_not_count_a_hit_reached_after_12_hours() {
+    let db = TestDatabase::new();
+    let visit = seed_visit(
+        &SqliteHomeVisitRepository::new(db.database()),
+        days_ago(1),
+        days_ago(1),
+    );
+    let play = home_play(visit.id, HomeRow::Latest, 0, "v1", days_ago(1));
+    seed_play(&db, play, Some(Duration::hours(13)));
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.weeks.first(), Some(&week(0, 1, 0)));
+}
+
+#[tokio::test]
+async fn it_should_not_count_a_rewatch_as_a_hit() {
+    let db = TestDatabase::new();
+    let visit = seed_visit(
+        &SqliteHomeVisitRepository::new(db.database()),
+        minutes_ago(60),
+        minutes_ago(60),
+    );
+    let play = NewVideoPlay {
+        rewatch: true,
+        ..home_play(visit.id, HomeRow::NewForYou, 0, "v1", minutes_ago(60))
+    };
+    seed_play(&db, play, Some(Duration::minutes(10)));
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.weeks.first(), Some(&week(0, 1, 0)));
+}
+
+#[tokio::test]
+async fn it_should_not_count_a_play_from_elsewhere_as_a_hit() {
+    let db = TestDatabase::new();
+    let visit = seed_visit(
+        &SqliteHomeVisitRepository::new(db.database()),
+        minutes_ago(60),
+        minutes_ago(60),
+    );
+    let play = NewVideoPlay {
+        origin: PlayOrigin::Channel,
+        ..home_play(visit.id, HomeRow::NewForYou, 0, "v1", minutes_ago(60))
+    };
+    seed_play(&db, play, Some(Duration::minutes(10)));
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.weeks.first(), Some(&week(0, 1, 0)));
+}
+
 async fn record(
     recorder: HomeVisitRecorder,
     visit_id: i64,
@@ -423,5 +541,93 @@ fn video(youtube_id: &str) -> Video {
     Video {
         id: VideoId::new(format!("rec-{youtube_id}")).unwrap(),
         ..Video::create(YoutubeVideoId::new(youtube_id).unwrap(), youtube_id, now())
+    }
+}
+
+async fn metrics(
+    reader: HomeMetricsReader,
+    weeks: Option<&str>,
+) -> Result<HomeMetricsResponse, ApiError> {
+    let query = HomeMetricsQuery {
+        weeks: weeks.map(str::to_string),
+    };
+    home_metrics(State(reader), Query(query))
+        .await
+        .map(|Json(response)| response)
+}
+
+fn metrics_reader(db: &TestDatabase) -> HomeMetricsReader {
+    let video_searcher = VideoSearcher::new(
+        Arc::new(SqlitePlaylistRepository::new(db.database())),
+        Arc::new(SqlitePlaylistVideoRepository::new(db.database())),
+        Arc::new(SqliteChannelRepository::new(db.database())),
+        Arc::new(SqliteChannelVideoRepository::new(db.database())),
+        Arc::new(SqliteVideoRepository::new(db.database())),
+        Arc::new(SqliteVideoMetadataRepository::new(db.database())),
+        Arc::new(FixedClock(now())),
+        Arc::new(SqliteCategoryRepository::new(db.database())),
+        CategoryVideoCollector::new(
+            Arc::new(SqliteChannelRepository::new(db.database())),
+            Arc::new(SqliteChannelVideoRepository::new(db.database())),
+            Arc::new(SqlitePlaylistRepository::new(db.database())),
+            Arc::new(SqlitePlaylistVideoRepository::new(db.database())),
+            Arc::new(SqliteVideoRepository::new(db.database())),
+            Arc::new(SqliteVideoCategoriesRepository::new(db.database())),
+        ),
+        Arc::new(SqlitePreferencesRepository::new(db.database())),
+        Arc::new(SqliteVideoSummaryRepository::new(db.database())),
+        home_signals_reader(db.database(), now()),
+    );
+    HomeMetricsReader::new(
+        Arc::new(SqliteHomeVisitRepository::new(db.database())),
+        Arc::new(SqliteHomeImpressionRepository::new(db.database())),
+        Arc::new(SqliteVideoPlayRepository::new(db.database())),
+        video_searcher,
+        home_signals_reader(db.database(), now()),
+        Arc::new(FixedClock(now())),
+    )
+}
+
+/// A play of `youtube_id` started `at` from the card at `position` of `row`.
+fn home_play(
+    visit_id: HomeVisitId,
+    row: HomeRow,
+    position: i64,
+    youtube_id: &str,
+    at: DateTime<Utc>,
+) -> NewVideoPlay {
+    NewVideoPlay {
+        video_id: VideoId::new(format!("rec-{youtube_id}")).unwrap(),
+        youtube_id: YoutubeVideoId::new(youtube_id).unwrap(),
+        origin: PlayOrigin::Home(HomeSpot {
+            visit_id,
+            row,
+            position: RowPosition::new(position).unwrap(),
+        }),
+        started_at: at,
+        rewatch: false,
+    }
+}
+
+/// Stores `play`, half watched `half_after` it started.
+fn seed_play(db: &TestDatabase, play: NewVideoPlay, half_after: Option<Duration>) {
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    let stored = plays.insert(&play).unwrap();
+    plays
+        .save(&VideoPlay {
+            half_watched_at: half_after.map(|after| stored.started_at + after),
+            ..stored
+        })
+        .unwrap();
+}
+
+/// The 7-day period `weeks_ago` periods before the one ending now.
+fn week(weeks_ago: i64, visits: u32, hits: u32) -> MetricsWeekResponse {
+    let ends_at = days_ago(7 * weeks_ago);
+    MetricsWeekResponse {
+        starts_at: ends_at - Duration::days(7),
+        ends_at,
+        visits,
+        hits,
     }
 }

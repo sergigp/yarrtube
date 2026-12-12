@@ -127,7 +127,22 @@ impl VideoPlayRepository for SqliteVideoPlayRepository {
     }
 
     fn list_started_since(&self, since: DateTime<Utc>) -> anyhow::Result<Vec<VideoPlay>> {
-        Ok(Vec::new())
+        let conn = self.db.read()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, video_id, youtube_id, started_at, origin, visit_id, row_kind,
+                        category_id, position, furthest_position_seconds, became_watched,
+                        half_watched_at, rewatch
+                 FROM video_plays WHERE started_at >= ?1 ORDER BY id",
+            )
+            .context("failed to prepare list video plays")?;
+        stmt.query_map(params![since.to_rfc3339()], Self::read_row)
+            .and_then(|rows| rows.collect::<Result<Vec<_>, _>>())
+            .inspect_err(|e| tracing::error!(error = %e, "failed to list video plays"))
+            .context("failed to list video plays")?
+            .into_iter()
+            .map(Self::row_to_play)
+            .collect()
     }
 }
 

@@ -1,9 +1,12 @@
-use crate::domain::home_metrics::{HomeMetrics, MetricsWeeks, ReadHomeMetricsError, TopRowNeglect};
+use crate::domain::home_metrics::{
+    HomeMetrics, MetricsWeeks, ReadHomeMetricsError, TopRowNeglect, WeeklyHits,
+};
 use crate::domain::services::{HomeSignalsReader, VideoSearcher};
 use crate::infrastructure::repositories::sqlite_home_impression_repository::HomeImpressionRepository;
 use crate::infrastructure::repositories::sqlite_home_visit_repository::HomeVisitRepository;
 use crate::infrastructure::repositories::sqlite_video_play_repository::VideoPlayRepository;
 use crate::infrastructure::shared::system_clock::Clock;
+use chrono::Duration;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -44,8 +47,18 @@ pub trait HomeMetricsReaderApi: Send + Sync {
 
 impl HomeMetricsReaderApi for HomeMetricsReader {
     fn read(&self, weeks: MetricsWeeks) -> Result<HomeMetrics, ReadHomeMetricsError> {
+        let now = self.clock.now();
+        let since = now - Duration::days(7) * weeks.value() as i32;
+        let visits = self
+            .home_visit_repository
+            .list_started_since(since)
+            .map_err(ReadHomeMetricsError::Repository)?;
+        let plays = self
+            .video_play_repository
+            .list_started_since(since)
+            .map_err(ReadHomeMetricsError::Repository)?;
         Ok(HomeMetrics {
-            weeks: Vec::new(),
+            weeks: WeeklyHits::of(&visits, &plays, &weeks, now),
             rows: Vec::new(),
             positions: Vec::new(),
             top_row: TopRowNeglect {

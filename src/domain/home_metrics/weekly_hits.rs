@@ -1,7 +1,11 @@
+use super::home_hit::is_home_hit;
 use super::metrics_weeks::MetricsWeeks;
-use crate::domain::home_visit::HomeVisit;
+use crate::domain::home_visit::{HomeVisit, HomeVisitId};
 use crate::domain::video_play::VideoPlay;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
+use std::collections::HashSet;
+
+const WEEK: Duration = Duration::days(7);
 
 /// The home visits of one 7-day period and how many of them are hits.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +25,32 @@ impl WeeklyHits {
         weeks: &MetricsWeeks,
         now: DateTime<Utc>,
     ) -> Vec<Self> {
-        Vec::new()
+        let hit_visits: HashSet<HomeVisitId> = plays
+            .iter()
+            .filter(|play| is_home_hit(play))
+            .filter_map(|play| play.origin.home_spot().map(|spot| spot.visit_id))
+            .collect();
+        vec![Self::between(visits, &hit_visits, now - WEEK, now)]
+    }
+
+    fn between(
+        visits: &[HomeVisit],
+        hit_visits: &HashSet<HomeVisitId>,
+        starts_at: DateTime<Utc>,
+        ends_at: DateTime<Utc>,
+    ) -> Self {
+        let in_period: Vec<&HomeVisit> = visits
+            .iter()
+            .filter(|visit| visit.started_at > starts_at && visit.started_at <= ends_at)
+            .collect();
+        Self {
+            starts_at,
+            ends_at,
+            visits: in_period.len() as u32,
+            hits: in_period
+                .iter()
+                .filter(|visit| hit_visits.contains(&visit.id))
+                .count() as u32,
+        }
     }
 }

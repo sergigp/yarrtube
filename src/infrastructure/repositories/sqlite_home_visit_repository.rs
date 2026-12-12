@@ -90,7 +90,20 @@ impl HomeVisitRepository for SqliteHomeVisitRepository {
     }
 
     fn list_started_since(&self, since: DateTime<Utc>) -> anyhow::Result<Vec<HomeVisit>> {
-        Ok(Vec::new())
+        let conn = self.db.read()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, started_at, last_seen_at FROM home_visits
+                 WHERE started_at >= ?1 ORDER BY id",
+            )
+            .context("failed to prepare list home visits")?;
+        stmt.query_map(params![since.to_rfc3339()], Self::read_row)
+            .and_then(|rows| rows.collect::<Result<Vec<_>, _>>())
+            .inspect_err(|e| tracing::error!(error = %e, "failed to list home visits"))
+            .context("failed to list home visits")?
+            .into_iter()
+            .map(Self::row_to_visit)
+            .collect()
     }
 }
 

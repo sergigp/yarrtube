@@ -4,7 +4,7 @@
 
 ## Behaviour
 
-- [ ] Home hits: `it_should_count_a_visit_as_a_hit_if_a_home_play_passed_half`, `it_should_not_count_a_hit_if_the_video_was_only_marked_watched`, `it_should_count_a_hit_reached_after_the_visit_within_12_hours`, `it_should_not_count_a_hit_reached_after_12_hours`, `it_should_not_count_a_rewatch_as_a_hit`, `it_should_not_count_a_play_from_elsewhere_as_a_hit` (`src/application/http/home/tests.rs`) pass.
+- [x] Home hits: `it_should_count_a_visit_as_a_hit_if_a_home_play_passed_half`, `it_should_not_count_a_hit_if_the_video_was_only_marked_watched`, `it_should_count_a_hit_reached_after_the_visit_within_12_hours`, `it_should_not_count_a_hit_reached_after_12_hours`, `it_should_not_count_a_rewatch_as_a_hit`, `it_should_not_count_a_play_from_elsewhere_as_a_hit` (`src/application/http/home/tests.rs`) pass.
 - [ ] Weekly counts: `it_should_list_8_empty_weeks_if_nothing_recorded`, `it_should_count_visits_and_hits_per_week_newest_first`, `it_should_leave_visits_before_the_window_out`, `it_should_fail_to_read_metrics_if_weeks_out_of_range`, with `metrics_weeks.rs`' `it_should_accept_1_to_25_weeks`, `it_should_fail_if_weeks_out_of_range`, `it_should_fail_if_weeks_not_a_number`, pass.
 - [ ] Hits per row and clicked positions: `it_should_count_seen_plays_and_hits_per_row`, `it_should_count_the_wildcard_as_its_own_row`, `it_should_merge_category_sections_into_one_row`, `it_should_list_mood_rows_only_if_used`, `it_should_count_home_plays_per_row_and_position` pass.
 - [ ] Ignored "New for you" cards: `it_should_count_new_for_you_cards_seen_in_3_visits_and_never_played`, `it_should_not_count_a_card_played_after_it_was_seen`, `it_should_not_count_a_card_seen_in_2_visits` pass.
