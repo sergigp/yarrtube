@@ -9827,6 +9827,34 @@ async fn it_should_list_no_mood_rows_if_ai_is_off_on_home() {
 }
 
 #[tokio::test]
+async fn it_should_list_the_same_home_as_untagged_videos_if_ai_is_off_on_home() {
+    let tagged = TestDatabase::new();
+    let untagged = TestDatabase::new();
+    save_preferences(&tagged, Preferences::default());
+    save_preferences(&untagged, Preferences::default());
+    seed_channel(&tagged, "@talks");
+    seed_channel(&untagged, "@talks");
+    (1..=4).for_each(|i| {
+        let video = video_lasting(&format!("l{i}"), &format!("Talk {i}"), Some(600), i);
+        seed_tagged(&tagged, "@talks", &video, i, Some(Mood::Listen), &["chess"]);
+        seed_video_of(&untagged, "@talks", &video, i);
+    });
+
+    let home_tagged = home(home_video_searcher(&tagged)).await.unwrap();
+    let home_untagged = home(home_video_searcher(&untagged)).await.unwrap();
+
+    let quick_watches: Vec<String> = home_untagged
+        .quick_watches
+        .iter()
+        .map(|video| video.youtube_id.clone())
+        .collect();
+    assert_eq!(
+        (home_tagged, quick_watches),
+        (home_untagged, ids(&["l4", "l3", "l2", "l1"]))
+    );
+}
+
+#[tokio::test]
 async fn it_should_list_no_mood_rows_if_moods_are_turned_off_on_home() {
     let db = TestDatabase::new();
     save_preferences(

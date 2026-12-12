@@ -31,3 +31,47 @@ impl Default for TaggingModel {
         Self("qwen3:4b".to_string())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_accept_a_model_name() {
+        assert_eq!(
+            TaggingModel::new("qwen3:4b").map(|model| model.as_str().to_string()),
+            Ok("qwen3:4b".to_string())
+        );
+    }
+
+    #[test]
+    fn it_should_accept_a_name_of_200_characters() {
+        let name = "m".repeat(200);
+
+        assert_eq!(
+            TaggingModel::new(name.clone()).map(|model| model.as_str().to_string()),
+            Ok(name)
+        );
+    }
+
+    #[test]
+    fn it_should_reject_an_empty_name() {
+        assert_eq!(TaggingModel::new(""), Err(rejected("")));
+    }
+
+    #[test]
+    fn it_should_reject_a_blank_name() {
+        assert_eq!(TaggingModel::new("  "), Err(rejected("  ")));
+    }
+
+    #[test]
+    fn it_should_reject_a_name_over_200_characters() {
+        let name = "m".repeat(201);
+
+        assert_eq!(TaggingModel::new(name.clone()), Err(rejected(&name)));
+    }
+
+    fn rejected(value: &str) -> ValidationError {
+        ValidationError(format!("Tagging model must be named (got \"{value}\")"))
+    }
+}
