@@ -1845,6 +1845,51 @@ mod tests {
         assert_eq!((read.watched_at, read.watched_via), (Some(now), None));
     }
 
+    #[test]
+    fn it_should_read_a_video_stored_before_tagging_as_pending() {
+        let db = TestDatabase::new();
+        let repo = SqliteVideoRepository::new(db.database());
+        let now = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let stored = video("Stored", now);
+        repo.insert(&stored).unwrap();
+
+        assert_eq!(
+            repo.find(&stored.id).unwrap().map(|video| video.tagging),
+            Some(crate::domain::video::StepState::pending())
+        );
+    }
+
+    #[test]
+    fn it_should_round_trip_the_tagging_step() {
+        let db = TestDatabase::new();
+        let repo = SqliteVideoRepository::new(db.database());
+        let now = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let retrying = video("Retrying", now).record_tagging_failure(now);
+        repo.insert(&retrying).unwrap();
+        let again = retrying.record_tagging_failure(now);
+        repo.update(&again).unwrap();
+
+        assert_eq!(repo.find(&again.id).unwrap(), Some(again.next_version()));
+    }
+
+    #[test]
+    fn it_should_reset_failed_taggings() {
+        let db = TestDatabase::new();
+        let repo = SqliteVideoRepository::new(db.database());
+        let now = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let failed = (0..11).fold(video("Failed", now), |video, _| {
+            video.record_tagging_failure(now)
+        });
+        repo.insert(&failed).unwrap();
+
+        repo.reset_failed_taggings(now).unwrap();
+
+        assert_eq!(
+            repo.find(&failed.id).unwrap().map(|video| video.tagging),
+            Some(crate::domain::video::StepState::pending())
+        );
+    }
+
     fn downloaded(title: &str, created_at_seconds: i64) -> Video {
         let created_at = DateTime::<Utc>::from_timestamp(created_at_seconds, 0).unwrap();
         Video::create(YoutubeVideoId::new("yt1").unwrap(), title, created_at)
@@ -1899,50 +1944,5 @@ mod tests {
 
     fn fixed_timestamp() -> DateTime<Utc> {
         DateTime::<Utc>::from_timestamp(1_700_000_000, 0).unwrap()
-    }
-
-    #[test]
-    fn it_should_read_a_video_stored_before_tagging_as_pending() {
-        let db = TestDatabase::new();
-        let repo = SqliteVideoRepository::new(db.database());
-        let now = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-        let stored = video("Stored", now);
-        repo.insert(&stored).unwrap();
-
-        assert_eq!(
-            repo.find(&stored.id).unwrap().map(|video| video.tagging),
-            Some(crate::domain::video::StepState::pending())
-        );
-    }
-
-    #[test]
-    fn it_should_round_trip_the_tagging_step() {
-        let db = TestDatabase::new();
-        let repo = SqliteVideoRepository::new(db.database());
-        let now = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-        let retrying = video("Retrying", now).record_tagging_failure(now);
-        repo.insert(&retrying).unwrap();
-        let again = retrying.record_tagging_failure(now);
-        repo.update(&again).unwrap();
-
-        assert_eq!(repo.find(&again.id).unwrap(), Some(again.next_version()));
-    }
-
-    #[test]
-    fn it_should_reset_failed_taggings() {
-        let db = TestDatabase::new();
-        let repo = SqliteVideoRepository::new(db.database());
-        let now = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-        let failed = (0..11).fold(video("Failed", now), |video, _| {
-            video.record_tagging_failure(now)
-        });
-        repo.insert(&failed).unwrap();
-
-        repo.reset_failed_taggings(now).unwrap();
-
-        assert_eq!(
-            repo.find(&failed.id).unwrap().map(|video| video.tagging),
-            Some(crate::domain::video::StepState::pending())
-        );
     }
 }
