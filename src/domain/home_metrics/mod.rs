@@ -12,9 +12,7 @@ pub mod weekly_hits;
 
 pub use clicked_position::ClickedPosition;
 pub use errors::ReadHomeMetricsError;
-pub use home_hit::is_home_hit;
 pub use home_metrics::HomeMetrics;
-pub use metrics_row::MetricsRow;
 pub use metrics_weeks::MetricsWeeks;
 pub use row_hits::RowHits;
 pub use source_catch_up::SourceCatchUp;
