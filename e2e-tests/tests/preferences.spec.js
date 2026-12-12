@@ -167,6 +167,21 @@ test('preferences: each home switch takes its section off home, and its videos m
   })
 })
 
+test('preferences: the mood rows switch is saved', async ({ page }) => {
+  await page.goto('/settings/general')
+  const moods = page.getByRole('switch', { name: 'Just listen and Focus', exact: true })
+  await expect(moods).toBeChecked()
+
+  const saved = page.waitForResponse((response) => response.request().method() === 'PATCH')
+  await moods.click()
+  expect((await saved).ok()).toBeTruthy()
+
+  await page.reload()
+  await expect(moods).not.toBeChecked()
+  const preferences = await (await page.request.get('/api/preferences')).json()
+  expect(preferences.home_show_moods).toBe(false)
+})
+
 test('preferences: the theme toggle is saved on the daemon, not just in the browser', async ({ page }) => {
   await page.goto('/')
   const banner = page.getByRole('banner')

@@ -44,21 +44,33 @@ export function startOllamaStub(port) {
 }
 
 /**
- * A categorization chat (it asks for a JSON `format`, one property per
- * category) fits the video into every category; any other chat is a summary.
+ * A tagging chat (its JSON `format` asks for a mood and topics) finds every
+ * video good to listen to, about the first word of its title. A categorization
+ * chat (one `format` property per category) fits the video into every
+ * category; any other chat is a summary.
  */
-function chatReply({ format }) {
-  const content = format
-    ? JSON.stringify(
-        Object.fromEntries(
-          Object.keys(format.properties ?? {}).map((name) => [
-            name,
-            { reason: 'The stub says every video fits.', belongs: true },
-          ]),
-        ),
-      )
-    : STUB_SUMMARY
-  return { message: { role: 'assistant', content }, prompt_eval_count: 100, done_reason: 'stop' }
+function chatReply({ format, messages }) {
+  return {
+    message: { role: 'assistant', content: chatContent(format, messages) },
+    prompt_eval_count: 100,
+    done_reason: 'stop',
+  }
+}
+
+function chatContent(format, messages) {
+  if (!format) {
+    return STUB_SUMMARY
+  }
+  const properties = Object.keys(format.properties ?? {})
+  if (properties.includes('mood') && properties.includes('topics')) {
+    const [, word = ''] = /Title: (\S+)/.exec(messages.at(-1).content) ?? []
+    return JSON.stringify({ mood: 'listen', topics: [word.toLowerCase()] })
+  }
+  return JSON.stringify(
+    Object.fromEntries(
+      properties.map((name) => [name, { reason: 'The stub says every video fits.', belongs: true }]),
+    ),
+  )
 }
 
 function readJson(req) {
