@@ -102,7 +102,7 @@ fn it_should_pull_an_episode_watched_in_plex() {
     assert_eq!(
         watch_state(&db, &video),
         WatchState {
-            watched_via: None,
+            watched_via: Some(WatchedVia::Plex),
             watched_at: Some(an_hour_ago()),
             position: PlaybackPosition::start(),
             last_played_at: Some(an_hour_ago()),
@@ -330,7 +330,7 @@ fn it_should_bring_every_copy_in_line_with_a_plex_change() {
 
     assert_eq!(result, Ok(TaskOutcome::Done));
     let watched = WatchState {
-        watched_via: None,
+        watched_via: Some(WatchedVia::Plex),
         watched_at: Some(an_hour_ago()),
         position: PlaybackPosition::start(),
         last_played_at: Some(an_hour_ago()),
@@ -427,7 +427,7 @@ fn it_should_keep_the_most_recently_played_side_when_both_changed() {
         ),
         (
             WatchState {
-                watched_via: None,
+                watched_via: Some(WatchedVia::Plex),
                 watched_at: Some(an_hour_ago()),
                 position: PlaybackPosition::start(),
                 last_played_at: Some(an_hour_ago()),
@@ -924,7 +924,7 @@ fn it_should_bring_every_copy_in_line_with_the_latest_plex_change_if_listed_last
 
     assert_eq!(result, Ok(TaskOutcome::Done));
     let watched = WatchState {
-        watched_via: None,
+        watched_via: Some(WatchedVia::Plex),
         watched_at: Some(an_hour_ago()),
         position: PlaybackPosition::start(),
         last_played_at: Some(an_hour_ago()),
@@ -1277,6 +1277,29 @@ fn it_should_record_the_error_when_a_watch_sync_cant_reach_plex() {
             },
         }]
     );
+}
+
+#[test]
+fn it_should_record_plex_as_how_a_video_became_watched() {
+    let db = TestDatabase::new();
+    let plex = Arc::new(
+        FakePlexLibraryRepository::default()
+            .with_location("19", "/plex/videos/creators")
+            .with_episode("19", "101", &plex_file("S2023E1114 - One.mp4"), &[])
+            .with_episode_watch("101", plex_watched(an_hour_ago())),
+    );
+    let video = seed_video(&db, downloaded_video("yt1", "S2023E1114 - One.mp4"));
+    let task = SyncPlexWatchStateTask::new(syncer(
+        &db,
+        plex,
+        Arc::new(SqliteEpisodeWatchRepository::new(db.database())),
+        task_repository(&db),
+    ));
+
+    let result = run(&task);
+
+    assert_eq!(result, Ok(TaskOutcome::Done));
+    assert_eq!(watch_state(&db, &video).watched_via, Some(WatchedVia::Plex));
 }
 
 /// The syncer over the test database, with Plex seeing `/videos` at

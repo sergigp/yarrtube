@@ -75,17 +75,18 @@ impl WatchState {
                 watched_at: Some(played_at),
                 position: PlaybackPosition::start(),
                 last_played_at: Some(played_at),
-                ..self
+                watched_via: Some(WatchedVia::Plex),
             },
             WatchProgress::InProgress(position) => Self {
                 watched_at: None,
                 position,
                 last_played_at: Some(played_at),
-                ..self
+                watched_via: None,
             },
             WatchProgress::Unplayed => Self {
                 watched_at: None,
                 position: PlaybackPosition::start(),
+                watched_via: None,
                 ..self
             },
         }
@@ -95,11 +96,12 @@ impl WatchState {
         false
     }
 
-    /// Watched `now`, its position back to the start.
-    pub fn mark_watched(self, now: DateTime<Utc>, _via: WatchedVia) -> Self {
+    /// Watched `now` through `via`, its position back to the start.
+    pub fn mark_watched(self, now: DateTime<Utc>, via: WatchedVia) -> Self {
         Self {
             watched_at: Some(now),
             position: PlaybackPosition::start(),
+            watched_via: Some(via),
             ..self
         }
     }
@@ -132,6 +134,7 @@ impl WatchState {
                 Self {
                     watched_at: None,
                     position,
+                    watched_via: None,
                     ..self
                 }
             }

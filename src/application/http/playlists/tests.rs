@@ -3637,16 +3637,16 @@ async fn it_should_mark_every_downloaded_playlist_video_watched() {
         vec![
             Video {
                 version: 1,
-                ..downloaded.mark_watched(watched_timestamp(), WatchedVia::Manual)
+                ..downloaded.mark_watched(watched_timestamp(), WatchedVia::Bulk)
             },
             pending,
             Video {
                 version: 1,
-                ..shared.mark_watched(watched_timestamp(), WatchedVia::Manual)
+                ..shared.mark_watched(watched_timestamp(), WatchedVia::Bulk)
             },
             Video {
                 version: 1,
-                ..channel_copy.mark_watched(watched_timestamp(), WatchedVia::Manual)
+                ..channel_copy.mark_watched(watched_timestamp(), WatchedVia::Bulk)
             },
         ]
     );

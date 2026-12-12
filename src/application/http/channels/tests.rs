@@ -3572,16 +3572,16 @@ async fn it_should_mark_every_downloaded_channel_video_watched() {
         vec![
             Video {
                 version: 1,
-                ..downloaded.mark_watched(watched_timestamp(), WatchedVia::Manual)
+                ..downloaded.mark_watched(watched_timestamp(), WatchedVia::Bulk)
             },
             pending,
             Video {
                 version: 1,
-                ..shared.mark_watched(watched_timestamp(), WatchedVia::Manual)
+                ..shared.mark_watched(watched_timestamp(), WatchedVia::Bulk)
             },
             Video {
                 version: 1,
-                ..playlist_copy.mark_watched(watched_timestamp(), WatchedVia::Manual)
+                ..playlist_copy.mark_watched(watched_timestamp(), WatchedVia::Bulk)
             },
         ]
     );
@@ -3632,7 +3632,7 @@ async fn it_should_not_change_the_last_played_time_when_marking_a_channel_watche
         vec![Video {
             version: 1,
             watch: WatchState {
-                watched_via: None,
+                watched_via: Some(WatchedVia::Bulk),
                 watched_at: Some(watched_timestamp()),
                 position: PlaybackPosition::start(),
                 last_played_at: Some(played_at)
@@ -4136,6 +4136,47 @@ async fn it_should_list_a_channel_with_its_favorite_count() {
             favorite_count: 2,
             ..some_channel_list_item_response()
         }])
+    );
+}
+
+#[tokio::test]
+async fn it_should_record_a_bulk_mark_when_marking_a_channel_watched() {
+    let db = TestDatabase::new();
+    let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
+    let channel_video_repository = Arc::new(SqliteChannelVideoRepository::new(db.database()));
+    let channel_repository = Arc::new(SqliteChannelRepository::new(db.database()));
+    channel_repository.insert(&channel("@somechannel")).unwrap();
+    let video = downloaded_video("vid1");
+    video_repository.insert(&video).unwrap();
+    channel_video_repository
+        .save(&ChannelVideo::create(
+            handle("@somechannel"),
+            video.id.clone(),
+            0,
+            fixed_timestamp(),
+        ))
+        .unwrap();
+    let video_watch_state_updater = VideoWatchStateUpdater::new(
+        video_repository.clone(),
+        channel_repository,
+        channel_video_repository,
+        Arc::new(SqlitePlaylistRepository::new(db.database())),
+        Arc::new(SqlitePlaylistVideoRepository::new(db.database())),
+        Arc::new(FixedClock(watched_timestamp())),
+        Arc::new(SqliteCategoryRepository::new(db.database())),
+        category_video_collector(&db),
+        video_play_recorder(db.database(), watched_timestamp()),
+    );
+
+    let response = mark_watched(video_watch_state_updater, "@somechannel").await;
+
+    assert_eq!(response, Ok(StatusCode::NO_CONTENT));
+    assert_eq!(
+        video_repository.find(&video.id).unwrap(),
+        Some(Video {
+            version: 1,
+            ..video.mark_watched(watched_timestamp(), WatchedVia::Bulk)
+        })
     );
 }
 

@@ -4118,6 +4118,7 @@ async fn it_should_respond_watched_when_progress_reaches_the_watched_threshold()
         vec![Video {
             version: 1,
             watch: WatchState {
+                watched_via: Some(WatchedVia::Playback),
                 watched_at: Some(watched_timestamp()),
                 last_played_at: Some(watched_timestamp()),
                 ..video.watch
@@ -4160,7 +4161,7 @@ async fn it_should_mark_the_video_watched_at_90_percent() {
         vec![Video {
             version: 1,
             watch: WatchState {
-                watched_via: None,
+                watched_via: Some(WatchedVia::Playback),
                 watched_at: Some(watched_timestamp()),
                 position: PlaybackPosition::start(),
                 last_played_at: Some(watched_timestamp())
@@ -4200,6 +4201,7 @@ async fn it_should_use_the_reported_duration_if_none_is_recorded() {
         vec![Video {
             version: 1,
             watch: WatchState {
+                watched_via: Some(WatchedVia::Playback),
                 watched_at: Some(watched_timestamp()),
                 last_played_at: Some(watched_timestamp()),
                 ..video.watch
@@ -4707,6 +4709,7 @@ async fn it_should_mark_a_video_watched() {
         vec![Video {
             version: 1,
             watch: WatchState {
+                watched_via: Some(WatchedVia::Manual),
                 watched_at: Some(watched_timestamp()),
                 position: PlaybackPosition::start(),
                 ..video.watch
@@ -4767,6 +4770,7 @@ async fn it_should_mark_every_copy_of_a_video_watched() {
             Video {
                 version: 1,
                 watch: WatchState {
+                    watched_via: Some(WatchedVia::Manual),
                     watched_at: Some(watched_timestamp()),
                     ..channel_copy.watch
                 },
@@ -4775,6 +4779,7 @@ async fn it_should_mark_every_copy_of_a_video_watched() {
             Video {
                 version: 1,
                 watch: WatchState {
+                    watched_via: Some(WatchedVia::Manual),
                     watched_at: Some(watched_timestamp()),
                     ..playlist_copy.watch
                 },
@@ -4810,7 +4815,7 @@ async fn it_should_not_change_the_last_played_time_when_marking_a_video_watched(
         vec![Video {
             version: 1,
             watch: WatchState {
-                watched_via: None,
+                watched_via: Some(WatchedVia::Manual),
                 watched_at: Some(watched_timestamp()),
                 position: PlaybackPosition::start(),
                 last_played_at: Some(fixed_timestamp())
@@ -9047,6 +9052,50 @@ async fn it_should_ignore_an_unknown_play_on_progress() {
     assert_eq!(plays.find(&play_id(9)).unwrap(), None);
 }
 
+#[tokio::test]
+async fn it_should_record_playback_as_how_a_video_became_watched() {
+    let db = TestDatabase::new();
+    seed_play_video(&db);
+
+    record_progress(progress_updater(&db), "rec-vid1", progress_request(95))
+        .await
+        .unwrap();
+
+    assert_eq!(watched_via(&db), Some(WatchedVia::Playback));
+}
+
+#[tokio::test]
+async fn it_should_record_a_manual_mark_as_how_a_video_became_watched() {
+    let db = TestDatabase::new();
+    seed_play_video(&db);
+
+    mark_watched(progress_updater(&db), "rec-vid1")
+        .await
+        .unwrap();
+
+    assert_eq!(watched_via(&db), Some(WatchedVia::Manual));
+}
+
+#[tokio::test]
+async fn it_should_forget_how_a_video_became_watched_if_rewatched() {
+    let db = TestDatabase::new();
+    SqliteVideoRepository::new(db.database())
+        .insert(
+            &video_with_duration("vid1", Some(100))
+                .mark_watched(fixed_timestamp(), WatchedVia::Manual),
+        )
+        .unwrap();
+    let rewatch = RecordProgressRequest {
+        was_watched: Some(true),
+        ..progress_request(50)
+    };
+
+    let response = record_progress(progress_updater(&db), "rec-vid1", rewatch).await;
+
+    assert_eq!(response, Ok(RecordProgressResponse { watched: false }));
+    assert_eq!(watched_via(&db), None);
+}
+
 async fn favorite(video_favoriter: VideoFavoriter, id: &str) -> Result<StatusCode, ApiError> {
     favorite_video(State(video_favoriter), Path(id.to_string())).await
 }
@@ -10245,4 +10294,12 @@ fn progressed_play(furthest_seconds: i64, became_watched: bool) -> VideoPlay {
         became_watched,
         ..stored_play(PlayOrigin::Channel)
     }
+}
+
+/// How `rec-vid1` became watched.
+fn watched_via(db: &TestDatabase) -> Option<WatchedVia> {
+    SqliteVideoRepository::new(db.database())
+        .find(&VideoId::new("rec-vid1").unwrap())
+        .unwrap()
+        .and_then(|video| video.watch.watched_via)
 }

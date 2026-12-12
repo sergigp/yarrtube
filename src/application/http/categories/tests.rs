@@ -3017,20 +3017,20 @@ async fn it_should_mark_a_category_watched() {
                 version: 1,
                 ..channel_video
                     .clone()
-                    .mark_watched(watched_timestamp(), WatchedVia::Manual)
+                    .mark_watched(watched_timestamp(), WatchedVia::Bulk)
             }),
             Some(pending.clone()),
             Some(Video {
                 version: 1,
                 ..playlist_video
                     .clone()
-                    .mark_watched(watched_timestamp(), WatchedVia::Manual)
+                    .mark_watched(watched_timestamp(), WatchedVia::Bulk)
             }),
             Some(Video {
                 version: 1,
                 ..copy_outside
                     .clone()
-                    .mark_watched(watched_timestamp(), WatchedVia::Manual)
+                    .mark_watched(watched_timestamp(), WatchedVia::Bulk)
             }),
         ]
     );
