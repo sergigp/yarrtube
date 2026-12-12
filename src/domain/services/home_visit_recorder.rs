@@ -1,13 +1,15 @@
-use crate::domain::home_visit::{
-    HomeSpot, HomeVisit, HomeVisitId, OpenHomeVisitError, RecordImpressionError,
-};
+use crate::domain::home_visit::{HomeSpot, HomeVisit, OpenHomeVisitError, RecordImpressionError};
 use crate::domain::video::VideoId;
 use crate::infrastructure::repositories::sqlite_home_impression_repository::HomeImpressionRepository;
 use crate::infrastructure::repositories::sqlite_home_visit_repository::HomeVisitRepository;
 use crate::infrastructure::repositories::sqlite_video_play_repository::VideoPlayRepository;
 use crate::infrastructure::repositories::sqlite_video_repository::VideoRepository;
 use crate::infrastructure::shared::system_clock::Clock;
+use chrono::{DateTime, Duration, Utc};
 use std::sync::Arc;
+
+/// How long visits, impressions and plays are kept.
+const SIGNAL_RETENTION: Duration = Duration::days(180);
 
 #[derive(Clone)]
 pub struct HomeVisitRecorder {
@@ -51,11 +53,7 @@ pub trait HomeVisitRecorderApi: Send + Sync {
 impl HomeVisitRecorderApi for HomeVisitRecorder {
     fn open(&self) -> Result<HomeVisit, OpenHomeVisitError> {
         let now = self.clock.now();
-        Ok(HomeVisit {
-            id: HomeVisitId::new(1).map_err(|e| OpenHomeVisitError::Repository(e.into()))?,
-            started_at: now,
-            last_seen_at: now,
-        })
+        self.visit_at(now).map_err(OpenHomeVisitError::Repository)
     }
 
     fn record_impression(
@@ -64,5 +62,29 @@ impl HomeVisitRecorderApi for HomeVisitRecorder {
         _spot: HomeSpot,
     ) -> Result<(), RecordImpressionError> {
         Ok(())
+    }
+}
+
+impl HomeVisitRecorder {
+    fn visit_at(&self, now: DateTime<Utc>) -> anyhow::Result<HomeVisit> {
+        match self.home_visit_repository.find_latest()? {
+            Some(latest) if latest.continues_at(now) => self.extend(latest, now),
+            _ => self.start(now),
+        }
+    }
+
+    fn extend(&self, visit: HomeVisit, now: DateTime<Utc>) -> anyhow::Result<HomeVisit> {
+        let seen = visit.with_last_seen_at(now);
+        self.home_visit_repository.save(&seen)?;
+        Ok(seen)
+    }
+
+    fn start(&self, now: DateTime<Utc>) -> anyhow::Result<HomeVisit> {
+        let visit = self.home_visit_repository.insert(now)?;
+        let cutoff = now - SIGNAL_RETENTION;
+        self.home_visit_repository.delete_started_before(cutoff)?;
+        self.home_impression_repository.delete_seen_before(cutoff)?;
+        self.video_play_repository.delete_started_before(cutoff)?;
+        Ok(visit)
     }
 }
