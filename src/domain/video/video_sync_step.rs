@@ -14,11 +14,12 @@ pub enum VideoSyncStep {
     UpgradeQuality,
     Summarize,
     Categorize,
+    Tag,
 }
 
 impl VideoSyncStep {
     /// Every step, in the order a sync schedules them.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::FetchThumbnail,
         Self::Download,
         Self::FetchSubtitles,
@@ -26,6 +27,7 @@ impl VideoSyncStep {
         Self::UpgradeQuality,
         Self::Summarize,
         Self::Categorize,
+        Self::Tag,
     ];
 
     /// The task performing this step for `video`, run in that task's own
@@ -41,6 +43,7 @@ impl VideoSyncStep {
             Self::Summarize => Task::SummarizeVideo { video_id },
             Self::Categorize => Task::CategorizeVideo { video_id },
             Self::UpgradeQuality => Task::UpgradeQuality { video_id },
+            Self::Tag => Task::TagVideo { video_id },
         }
     }
 }

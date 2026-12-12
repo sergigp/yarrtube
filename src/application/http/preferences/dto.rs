@@ -61,6 +61,18 @@ pub struct UpdatePreferencesRequest {
     #[serde(default)]
     pub anthropic_categorization_effort: Option<String>,
     #[serde(default)]
+    pub home_show_moods: Option<bool>,
+    #[serde(default)]
+    pub tagging_enabled: Option<bool>,
+    #[serde(default)]
+    pub tagging_model: Option<String>,
+    #[serde(default)]
+    pub tagging_context_length: Option<i64>,
+    #[serde(default)]
+    pub anthropic_tagging_model: Option<String>,
+    #[serde(default)]
+    pub anthropic_tagging_effort: Option<String>,
+    #[serde(default)]
     pub plex_playlist_watched: Option<String>,
     #[serde(default)]
     pub plex_playlist_order: Option<String>,
@@ -99,6 +111,12 @@ pub struct PreferencesResponse {
     pub anthropic_summaries_effort: String,
     pub anthropic_categorization_model: String,
     pub anthropic_categorization_effort: String,
+    pub home_show_moods: bool,
+    pub tagging_enabled: bool,
+    pub tagging_model: String,
+    pub tagging_context_length: u32,
+    pub anthropic_tagging_model: String,
+    pub anthropic_tagging_effort: String,
     pub plex_playlist_watched: String,
     pub plex_playlist_order: String,
 }
@@ -140,6 +158,12 @@ impl From<ResolvedPreferences> for PreferencesResponse {
             anthropic_summaries_effort: anthropic.summaries_effort.as_str().to_string(),
             anthropic_categorization_model: anthropic.categorization_model.as_str().to_string(),
             anthropic_categorization_effort: anthropic.categorization_effort.as_str().to_string(),
+            home_show_moods: preferences.home_show_moods,
+            tagging_enabled: preferences.tagging.enabled,
+            tagging_model: preferences.tagging.model.as_str().to_string(),
+            tagging_context_length: preferences.tagging.context_length.value(),
+            anthropic_tagging_model: anthropic.tagging_model.as_str().to_string(),
+            anthropic_tagging_effort: anthropic.tagging_effort.as_str().to_string(),
             plex_playlist_watched: preferences.plex_playlists.watched.as_str().to_string(),
             plex_playlist_order: preferences.plex_playlists.order.as_str().to_string(),
         }

@@ -2093,6 +2093,8 @@ async fn it_should_show_videos_left_out_of_a_full_section_further_down_on_home()
                 .into_iter()
                 .chain(numbered_started_videos(3..7))
                 .collect(),
+            listen: vec![],
+            focus: vec![],
         })
     );
 }
@@ -10067,6 +10069,8 @@ fn empty_home() -> HomeResponse {
         categories: vec![],
         quick_watches: vec![],
         latest: vec![],
+        listen: vec![],
+        focus: vec![],
     }
 }
 
@@ -11083,6 +11087,8 @@ struct HomeIds {
     categories: Vec<(String, Vec<String>)>,
     quick_watches: Vec<String>,
     latest: Vec<String>,
+    listen: Vec<String>,
+    focus: Vec<String>,
 }
 
 async fn home_ids(db: &TestDatabase) -> HomeIds {
@@ -11093,7 +11099,15 @@ async fn home_ids(db: &TestDatabase) -> HomeIds {
             .map(|video| video.youtube_id)
             .collect::<Vec<String>>()
     };
+    let mood_ids = |videos: Vec<crate::application::http::videos::dto::MoodVideoResponse>| {
+        videos
+            .into_iter()
+            .map(|video| video.youtube_id)
+            .collect::<Vec<String>>()
+    };
     HomeIds {
+        listen: mood_ids(home.listen),
+        focus: mood_ids(home.focus),
         new_for_you: home
             .new_for_you
             .into_iter()

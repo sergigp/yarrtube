@@ -2,7 +2,8 @@ use crate::domain::llm_server::{Effort, OllamaUrl};
 use crate::domain::preferences::{
     AiProvider, AnthropicSettings, CategorizationModel, CategorizationPrompt,
     CategorizationSettings, ContextLength, PlaylistOrder, PlaylistWatched, PlexPlaylistSettings,
-    Preferences, SummaryModel, SummaryPrompt, SummarySettings, Temperature, Theme,
+    Preferences, SummaryModel, SummaryPrompt, SummarySettings, TaggingModel, TaggingSettings,
+    Temperature, Theme,
 };
 use crate::infrastructure::shared::sqlite_connection::Database;
 use anyhow::Context;
@@ -94,6 +95,12 @@ struct StoredPreferences {
     anthropic_summaries_effort: Option<String>,
     anthropic_categorization_model: Option<String>,
     anthropic_categorization_effort: Option<String>,
+    home_show_moods: Option<bool>,
+    tagging_enabled: Option<bool>,
+    tagging_model: Option<String>,
+    tagging_context_length: Option<i64>,
+    anthropic_tagging_model: Option<String>,
+    anthropic_tagging_effort: Option<String>,
     plex_playlist_watched: Option<String>,
     plex_playlist_order: Option<String>,
 }
@@ -153,6 +160,14 @@ impl From<&Preferences> for StoredPreferences {
                     .categorization_effort
                     .as_str()
                     .to_string(),
+            ),
+            home_show_moods: Some(preferences.home_show_moods),
+            tagging_enabled: Some(preferences.tagging.enabled),
+            tagging_model: Some(preferences.tagging.model.as_str().to_string()),
+            tagging_context_length: Some(preferences.tagging.context_length.value().into()),
+            anthropic_tagging_model: Some(preferences.anthropic.tagging_model.as_str().to_string()),
+            anthropic_tagging_effort: Some(
+                preferences.anthropic.tagging_effort.as_str().to_string(),
             ),
             plex_playlist_watched: Some(preferences.plex_playlists.watched.as_str().to_string()),
             plex_playlist_order: Some(preferences.plex_playlists.order.as_str().to_string()),
@@ -241,6 +256,18 @@ impl From<StoredPreferences> for Preferences {
                 .ai_provider
                 .and_then(|provider| AiProvider::new(&provider).ok())
                 .unwrap_or(defaults.ai_provider),
+            home_show_moods: stored.home_show_moods.unwrap_or(defaults.home_show_moods),
+            tagging: TaggingSettings {
+                enabled: stored.tagging_enabled.unwrap_or(defaults.tagging.enabled),
+                model: stored
+                    .tagging_model
+                    .and_then(|model| TaggingModel::new(model).ok())
+                    .unwrap_or(defaults.tagging.model),
+                context_length: stored
+                    .tagging_context_length
+                    .and_then(|length| ContextLength::new(length).ok())
+                    .unwrap_or(defaults.tagging.context_length),
+            },
             anthropic: AnthropicSettings {
                 summaries_model: stored
                     .anthropic_summaries_model
@@ -258,6 +285,14 @@ impl From<StoredPreferences> for Preferences {
                     .anthropic_categorization_effort
                     .and_then(|effort| Effort::new(&effort).ok())
                     .unwrap_or(defaults.anthropic.categorization_effort),
+                tagging_model: stored
+                    .anthropic_tagging_model
+                    .and_then(|model| TaggingModel::new(model).ok())
+                    .unwrap_or(defaults.anthropic.tagging_model),
+                tagging_effort: stored
+                    .anthropic_tagging_effort
+                    .and_then(|effort| Effort::new(&effort).ok())
+                    .unwrap_or(defaults.anthropic.tagging_effort),
             },
             plex_playlists: PlexPlaylistSettings {
                 watched: stored
@@ -552,6 +587,7 @@ mod tests {
                 summaries_effort: Effort::High,
                 categorization_model: CategorizationModel::new("claude-opus-5-5").unwrap(),
                 categorization_effort: Effort::Low,
+                ..Default::default()
             },
             ..Preferences::default()
         };
@@ -651,6 +687,26 @@ mod tests {
                 },
                 ..Preferences::default()
             }))
+        );
+    }
+
+    #[test]
+    fn it_should_read_tagging_defaults_from_preferences_saved_before_tagging() {
+        let db = TestDatabase::new();
+        db.database()
+            .write()
+            .unwrap()
+            .execute(
+                "INSERT INTO preferences (id, data) VALUES (1, '{\"ai_enabled\":false}')",
+                [],
+            )
+            .unwrap();
+
+        assert_eq!(
+            SqlitePreferencesRepository::new(db.database())
+                .find()
+                .unwrap(),
+            Some(Preferences::default())
         );
     }
 }

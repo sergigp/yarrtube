@@ -10,6 +10,8 @@ pub struct HomeLimits {
     pub category_videos: usize,
     pub quick_watches: usize,
     pub latest: usize,
+    /// Videos in each mood row.
+    pub moods: usize,
 }
 
 impl HomeLimits {
@@ -30,6 +32,7 @@ impl HomeLimits {
                 preferences.home_show_quick_watches,
             ),
             latest: Self::unless_off(self.latest, preferences.home_show_latest),
+            moods: Self::unless_off(self.moods, preferences.shows_home_moods()),
             ..self
         }
     }

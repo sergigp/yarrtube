@@ -16,6 +16,8 @@ pub mod summary_model;
 pub mod summary_prompt;
 pub mod summary_prompt_section;
 pub mod summary_settings;
+pub mod tagging_model;
+pub mod tagging_settings;
 pub mod temperature;
 pub mod theme;
 
@@ -36,5 +38,7 @@ pub use summary_model::SummaryModel;
 pub use summary_prompt::SummaryPrompt;
 pub use summary_prompt_section::SummaryPromptSection;
 pub use summary_settings::SummarySettings;
+pub use tagging_model::TaggingModel;
+pub use tagging_settings::TaggingSettings;
 pub use temperature::Temperature;
 pub use theme::Theme;

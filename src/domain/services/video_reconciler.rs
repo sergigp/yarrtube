@@ -93,7 +93,13 @@ impl VideoReconcilerApi for VideoReconciler {
         self.warn_if_stranded(&video)?;
         let summaries_wanted = video.is_summarizable() && self.summaries_wanted(&owner)?;
         let categorization_wanted = self.categorization_wanted(&video, &owner)?;
-        let steps_due = self.schedule_steps(&video, summaries_wanted, categorization_wanted)?;
+        let tagging_wanted = self.tagging_wanted(&video, &owner)?;
+        let steps_due = self.schedule_steps(
+            &video,
+            summaries_wanted,
+            categorization_wanted,
+            tagging_wanted,
+        )?;
         let changes = VideoSyncChanges {
             steps_due,
             reset_for_redownload,
@@ -246,6 +252,18 @@ impl VideoReconciler {
             && !self.video_categorizer.pending(video, owner)?.is_empty())
     }
 
+    /// Whether `video` is one for the AI to tag.
+    fn tagging_wanted(&self, video: &Video, owner: &VideoOwner) -> anyhow::Result<bool> {
+        if !owner.shown_on_home || !self.preferences()?.tagging_available() {
+            return Ok(false);
+        }
+        let published_at = self
+            .video_metadata_repository
+            .find(&video.id)?
+            .map(|metadata| metadata.published_at);
+        Ok(video.needs_tagging(published_at, self.clock.now()))
+    }
+
     /// Schedules every step `video` has due (`TaskRepository` skips one
     /// already queued); the steps due.
     fn schedule_steps(
@@ -253,11 +271,13 @@ impl VideoReconciler {
         video: &Video,
         summaries_wanted: bool,
         categorization_wanted: bool,
+        tagging_wanted: bool,
     ) -> anyhow::Result<Vec<VideoSyncStep>> {
         let steps = VideoSyncPlan::for_video(
             video,
             summaries_wanted,
             categorization_wanted,
+            tagging_wanted,
             self.clock.now(),
         )
         .steps;

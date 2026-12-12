@@ -1226,7 +1226,7 @@ mod tests {
                             `delete_video_file`, `delete_playlist_files`, `delete_channel_files`, \
                             `update_ytdlp`, `fetch_thumbnail`, `fetch_subtitles`, `sync_video`, \
                             `sync_plex_labels`, `sync_plex_watch_state`, `fetch_chapters`, `upgrade_quality`, \
-                            `summarize_video`, `categorize_video`"
+                            `summarize_video`, `categorize_video`, `tag_video`, `backfill_tags`"
                         .to_string(),
                 },
                 Task::Unreadable {

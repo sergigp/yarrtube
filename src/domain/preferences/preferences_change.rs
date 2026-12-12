@@ -1,6 +1,6 @@
 use super::{
     AiProvider, CategorizationModel, CategorizationPrompt, ContextLength, PlaylistOrder,
-    PlaylistWatched, SummaryModel, SummaryPrompt, Temperature, Theme,
+    PlaylistWatched, SummaryModel, SummaryPrompt, TaggingModel, Temperature, Theme,
 };
 use crate::domain::llm_server::{Effort, OllamaUrl};
 
@@ -37,6 +37,12 @@ pub struct PreferencesChange {
     pub anthropic_summaries_effort: Option<Effort>,
     pub anthropic_categorization_model: Option<CategorizationModel>,
     pub anthropic_categorization_effort: Option<Effort>,
+    pub home_show_moods: Option<bool>,
+    pub tagging_enabled: Option<bool>,
+    pub tagging_model: Option<TaggingModel>,
+    pub tagging_context_length: Option<ContextLength>,
+    pub anthropic_tagging_model: Option<TaggingModel>,
+    pub anthropic_tagging_effort: Option<Effort>,
     pub plex_playlist_watched: Option<PlaylistWatched>,
     pub plex_playlist_order: Option<PlaylistOrder>,
 }

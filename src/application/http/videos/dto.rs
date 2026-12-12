@@ -1,6 +1,6 @@
-use crate::domain::recommendation::NewForYouReason;
+use crate::domain::recommendation::{MoodReason, NewForYouReason};
 use crate::domain::video::{
-    CategoryVideoView, Download, HomeCategorySection, HomeVideoView, HomeVideos,
+    CategoryVideoView, Download, HomeCategorySection, HomeVideoView, HomeVideos, MoodVideoView,
     NewForYouVideoView, StepState, StepStatus, Video, VideoChapter, VideoSource, VideoStatus,
     VideoView,
 };
@@ -380,6 +380,8 @@ pub struct HomeResponse {
     pub categories: Vec<HomeCategorySectionResponse>,
     pub quick_watches: Vec<HomeVideoResponse>,
     pub latest: Vec<HomeVideoResponse>,
+    pub listen: Vec<MoodVideoResponse>,
+    pub focus: Vec<MoodVideoResponse>,
 }
 
 impl From<HomeVideos> for HomeResponse {
@@ -394,6 +396,8 @@ impl From<HomeVideos> for HomeResponse {
             categories: home.categories.into_iter().map(Into::into).collect(),
             quick_watches: cards(home.quick_watches),
             latest: cards(home.latest),
+            listen: home.listen.into_iter().map(Into::into).collect(),
+            focus: home.focus.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -520,6 +524,70 @@ impl From<NewForYouVideoView> for NewForYouVideoResponse {
         let card = HomeVideoResponse::from(view.video);
         Self {
             reason: NewForYouReasonResponse::from(view.reason),
+            id: card.id,
+            youtube_id: card.youtube_id,
+            title: card.title,
+            thumbnail_filename: card.thumbnail_filename,
+            duration_seconds: card.duration_seconds,
+            watched: card.watched,
+            position_seconds: card.position_seconds,
+            in_progress: card.in_progress,
+            published_at: card.published_at,
+            source: card.source,
+            category_ids: card.category_ids,
+            favorite: card.favorite,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct MoodReasonResponse {
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub watched_share: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct MoodVideoResponse {
+    pub id: String,
+    pub youtube_id: String,
+    pub title: String,
+    pub thumbnail_filename: Option<String>,
+    pub duration_seconds: Option<i64>,
+    pub watched: bool,
+    pub position_seconds: i64,
+    pub in_progress: bool,
+    pub published_at: Option<DateTime<Utc>>,
+    pub source: HomeVideoSourceResponse,
+    pub category_ids: Vec<String>,
+    pub favorite: bool,
+    pub reason: MoodReasonResponse,
+}
+
+impl From<MoodReason> for MoodReasonResponse {
+    fn from(reason: MoodReason) -> Self {
+        let (kind, watched_share) = match reason {
+            MoodReason::TopicAffinity => ("topic_affinity", None),
+            MoodReason::HighAffinity {
+                watched_share_percent,
+            } => (
+                "high_affinity",
+                Some(f64::from(watched_share_percent) / 100.0),
+            ),
+            MoodReason::Mood => ("mood", None),
+        };
+        Self {
+            kind: kind.to_string(),
+            watched_share,
+        }
+    }
+}
+
+impl From<MoodVideoView> for MoodVideoResponse {
+    fn from(view: MoodVideoView) -> Self {
+        let card = HomeVideoResponse::from(view.video);
+        Self {
+            reason: MoodReasonResponse::from(view.reason),
             id: card.id,
             youtube_id: card.youtube_id,
             title: card.title,

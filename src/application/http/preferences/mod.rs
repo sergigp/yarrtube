@@ -5,8 +5,8 @@ use super::error::ApiError;
 use crate::domain::llm_server::{Effort, OllamaUrl};
 use crate::domain::preferences::{
     AiProvider, CategorizationModel, CategorizationPrompt, ContextLength, PlaylistOrder,
-    PlaylistWatched, PreferencesChange, SummaryModel, SummaryPrompt, Temperature, Theme,
-    UpdatePreferencesError,
+    PlaylistWatched, PreferencesChange, SummaryModel, SummaryPrompt, TaggingModel, Temperature,
+    Theme, UpdatePreferencesError,
 };
 use crate::domain::services::{
     PreferencesSearcher, PreferencesSearcherApi, PreferencesUpdater, PreferencesUpdaterApi,
@@ -100,6 +100,22 @@ fn preferences_change(request: UpdatePreferencesRequest) -> Result<PreferencesCh
             .transpose()?,
         anthropic_categorization_effort: request
             .anthropic_categorization_effort
+            .as_deref()
+            .map(Effort::new)
+            .transpose()?,
+        home_show_moods: request.home_show_moods,
+        tagging_enabled: request.tagging_enabled,
+        tagging_model: request.tagging_model.map(TaggingModel::new).transpose()?,
+        tagging_context_length: request
+            .tagging_context_length
+            .map(ContextLength::new)
+            .transpose()?,
+        anthropic_tagging_model: request
+            .anthropic_tagging_model
+            .map(TaggingModel::new)
+            .transpose()?,
+        anthropic_tagging_effort: request
+            .anthropic_tagging_effort
             .as_deref()
             .map(Effort::new)
             .transpose()?,

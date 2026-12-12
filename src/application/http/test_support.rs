@@ -2,8 +2,8 @@
 
 use crate::domain::category::{Category, CategoryColor, CategoryName};
 use crate::domain::services::{
-    CategorizationResetter, HomeSignalsReader, VideoCategoryAssigner, VideoCategoryEditor,
-    VideoOwnerFinder, VideoPlayRecorder,
+    CategorizationResetter, HomeSignalsReader, TagBackfiller, VideoCategoryAssigner,
+    VideoCategoryEditor, VideoOwnerFinder, VideoPlayRecorder,
 };
 use crate::domain::video::Video;
 use crate::domain::video_category::{Verdict, VerdictAuthor, VideoCategoryVerdict};
@@ -15,12 +15,14 @@ use crate::infrastructure::repositories::sqlite_home_impression_repository::Sqli
 use crate::infrastructure::repositories::sqlite_home_visit_repository::SqliteHomeVisitRepository;
 use crate::infrastructure::repositories::sqlite_playlist_repository::SqlitePlaylistRepository;
 use crate::infrastructure::repositories::sqlite_playlist_video_repository::SqlitePlaylistVideoRepository;
+use crate::infrastructure::repositories::sqlite_preferences_repository::SqlitePreferencesRepository;
 use crate::infrastructure::repositories::sqlite_task_repository::SqliteTaskRepository;
 use crate::infrastructure::repositories::sqlite_video_categories_repository::SqliteVideoCategoriesRepository;
 use crate::infrastructure::repositories::sqlite_video_category_verdict_repository::SqliteVideoCategoryVerdictRepository;
 use crate::infrastructure::repositories::sqlite_video_metadata_repository::SqliteVideoMetadataRepository;
 use crate::infrastructure::repositories::sqlite_video_play_repository::SqliteVideoPlayRepository;
 use crate::infrastructure::repositories::sqlite_video_repository::SqliteVideoRepository;
+use crate::infrastructure::repositories::sqlite_video_tags_repository::SqliteVideoTagsRepository;
 use crate::infrastructure::shared::category_lock::CategoryLock;
 use crate::infrastructure::shared::domain_events::event_publisher::SqliteEventPublisher;
 use crate::infrastructure::shared::sqlite_connection::Database;
@@ -33,7 +35,9 @@ pub fn home_signals_reader(database: Database, now: DateTime<Utc>) -> HomeSignal
         Arc::new(SqliteVideoMetadataRepository::new(database.clone())),
         Arc::new(SqliteDiscardedVideoRepository::new(database.clone())),
         Arc::new(SqliteHomeImpressionRepository::new(database.clone())),
-        Arc::new(SqliteHomeVisitRepository::new(database)),
+        Arc::new(SqliteHomeVisitRepository::new(database.clone())),
+        Arc::new(SqliteVideoTagsRepository::new(database.clone())),
+        Arc::new(SqlitePreferencesRepository::new(database)),
         Arc::new(FixedClock(now)),
     )
 }
@@ -123,6 +127,21 @@ pub fn video_category_assigner(database: Database) -> VideoCategoryAssigner {
             Arc::new(FixedClock(fixed_timestamp())),
         )),
         Arc::new(CategoryLock::default()),
+    )
+}
+
+pub fn tag_backfiller(database: Database, now: DateTime<Utc>) -> TagBackfiller {
+    let clock = Arc::new(FixedClock(now));
+    TagBackfiller::new(
+        Arc::new(SqlitePreferencesRepository::new(database.clone())),
+        Arc::new(SqliteChannelRepository::new(database.clone())),
+        Arc::new(SqliteChannelVideoRepository::new(database.clone())),
+        Arc::new(SqlitePlaylistRepository::new(database.clone())),
+        Arc::new(SqlitePlaylistVideoRepository::new(database.clone())),
+        Arc::new(SqliteVideoRepository::new(database.clone())),
+        Arc::new(SqliteVideoMetadataRepository::new(database.clone())),
+        Arc::new(SqliteTaskRepository::new(database, clock.clone())),
+        clock,
     )
 }
 

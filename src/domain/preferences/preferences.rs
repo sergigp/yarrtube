@@ -1,6 +1,6 @@
 use super::{
     AiProvider, AnthropicSettings, CategorizationSettings, PlexPlaylistSettings, PreferencesChange,
-    SummarySettings, Theme,
+    SummarySettings, TaggingSettings, Theme,
 };
 use crate::domain::llm_server::{LlmConnection, OllamaUrl};
 use crate::domain::shared::ValidationError;
@@ -14,6 +14,7 @@ pub struct Preferences {
     pub home_show_quick_watches: bool,
     pub home_show_latest: bool,
     pub home_show_new_for_you: bool,
+    pub home_show_moods: bool,
     pub theme: Theme,
     pub ai_enabled: bool,
     pub ai_provider: AiProvider,
@@ -21,6 +22,7 @@ pub struct Preferences {
     pub summaries: SummarySettings,
     pub categorization: CategorizationSettings,
     pub anthropic: AnthropicSettings,
+    pub tagging: TaggingSettings,
     pub plex_playlists: PlexPlaylistSettings,
 }
 
@@ -34,6 +36,7 @@ impl Default for Preferences {
             home_show_quick_watches: true,
             home_show_latest: true,
             home_show_new_for_you: true,
+            home_show_moods: true,
             theme: Theme::default(),
             ai_enabled: false,
             ai_provider: AiProvider::default(),
@@ -41,6 +44,7 @@ impl Default for Preferences {
             summaries: SummarySettings::default(),
             categorization: CategorizationSettings::default(),
             anthropic: AnthropicSettings::default(),
+            tagging: TaggingSettings::default(),
             plex_playlists: PlexPlaylistSettings::default(),
         }
     }
@@ -62,6 +66,16 @@ impl Preferences {
     /// categorization on.
     pub fn categorization_available(&self) -> bool {
         self.summaries_available() && self.categories_enabled && self.categorization.enabled
+    }
+
+    /// Whether videos are tagged: AI and tagging on.
+    pub fn tagging_available(&self) -> bool {
+        self.ai_enabled && self.tagging.enabled
+    }
+
+    /// Whether the home has mood rows.
+    pub fn shows_home_moods(&self) -> bool {
+        self.tagging_available() && self.home_show_moods
     }
 
     /// Where AI calls go: `None` only for Ollama without a URL.
@@ -101,6 +115,17 @@ impl Preferences {
             || calls(&self.categorization) != calls(&other.categorization)
             || self.anthropic.categorization_model != other.anthropic.categorization_model
             || self.anthropic.categorization_effort != other.anthropic.categorization_effort
+    }
+
+    /// Whether `other` tags differently: another provider, server, model,
+    /// context length or effort, not merely tagging turned on or off.
+    pub fn changes_tagging(&self, other: &Self) -> bool {
+        self.ai_provider != other.ai_provider
+            || self.ollama_url != other.ollama_url
+            || self.tagging.model != other.tagging.model
+            || self.tagging.context_length != other.tagging.context_length
+            || self.anthropic.tagging_model != other.anthropic.tagging_model
+            || self.anthropic.tagging_effort != other.anthropic.tagging_effort
     }
 
     /// Whether `other` lists category playlists in Plex differently.
@@ -149,6 +174,13 @@ impl Preferences {
                 .categorization_prompt
                 .unwrap_or(self.categorization.prompt),
         };
+        let tagging = TaggingSettings {
+            enabled: change.tagging_enabled.unwrap_or(self.tagging.enabled),
+            model: change.tagging_model.unwrap_or(self.tagging.model),
+            context_length: change
+                .tagging_context_length
+                .unwrap_or(self.tagging.context_length),
+        };
         Self {
             categories_enabled: change.categories_enabled.unwrap_or(self.categories_enabled),
             home_show_continue_watching: change
@@ -164,6 +196,8 @@ impl Preferences {
             home_show_new_for_you: change
                 .home_show_new_for_you
                 .unwrap_or(self.home_show_new_for_you),
+            home_show_moods: change.home_show_moods.unwrap_or(self.home_show_moods),
+            tagging,
             theme: change.theme.unwrap_or(self.theme),
             ai_enabled: change.ai_enabled.unwrap_or(self.ai_enabled),
             ai_provider: change.ai_provider.unwrap_or(self.ai_provider),
@@ -183,6 +217,12 @@ impl Preferences {
                 categorization_effort: change
                     .anthropic_categorization_effort
                     .unwrap_or(self.anthropic.categorization_effort),
+                tagging_model: change
+                    .anthropic_tagging_model
+                    .unwrap_or(self.anthropic.tagging_model),
+                tagging_effort: change
+                    .anthropic_tagging_effort
+                    .unwrap_or(self.anthropic.tagging_effort),
             },
             plex_playlists: PlexPlaylistSettings {
                 watched: change

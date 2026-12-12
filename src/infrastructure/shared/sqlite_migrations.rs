@@ -52,6 +52,7 @@ const SOURCE_LAST_SYNCED_AT_SQL: &str =
 const DISCARDED_VIDEOS_SQL: &str = include_str!("../../../migrations/0034_discarded_videos.sql");
 const VIDEO_FAVORITES_SQL: &str = include_str!("../../../migrations/0035_video_favorites.sql");
 const HOME_SIGNALS_SQL: &str = include_str!("../../../migrations/0036_home_signals.sql");
+const VIDEO_TAGGING_SQL: &str = include_str!("../../../migrations/0037_video_tagging.sql");
 
 pub fn apply(conn: &mut Connection) -> anyhow::Result<()> {
     Migrations::new(migrations())
@@ -102,6 +103,7 @@ fn migrations() -> Vec<M<'static>> {
         M::up(DISCARDED_VIDEOS_SQL),
         M::up(VIDEO_FAVORITES_SQL),
         M::up(HOME_SIGNALS_SQL),
+        M::up(VIDEO_TAGGING_SQL),
     ]
 }
 
@@ -183,6 +185,8 @@ mod tests {
                 "video_metadata",
                 "video_plays",
                 "video_summaries",
+                "video_tags",
+                "video_topics",
                 "video_transcripts",
                 "videos",
             ]

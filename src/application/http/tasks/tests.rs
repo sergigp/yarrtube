@@ -1379,6 +1379,7 @@ fn video(id: &str, title: &str) -> Video {
         episode_number: None,
         summary: StepState::pending(),
         categorization: StepState::pending(),
+        tagging: StepState::pending(),
         version: 0,
         watch: WatchState::unwatched(),
         subtitles: Subtitles::pending(),

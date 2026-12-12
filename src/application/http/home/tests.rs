@@ -211,7 +211,7 @@ async fn it_should_fail_to_record_an_impression_if_row_unknown() {
     assert_eq!(
         response,
         Err(ApiError::bad_request(
-            "Row must be one of new_for_you, continue_watching, category, quick_watches or latest (got \"sidebar\")"
+            "Row must be one of new_for_you, listen, focus, continue_watching, category, quick_watches or latest (got \"sidebar\")"
         ))
     );
 }

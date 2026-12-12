@@ -9,6 +9,7 @@ use crate::domain::event::{DomainEvent, ScheduledEvent};
 use crate::domain::llm_server::OllamaUrl;
 use crate::domain::playlist::{Playlist, PlaylistId, PlaylistKind, PlaylistName, PlaylistPath};
 use crate::domain::playlist_video::PlaylistVideo;
+use crate::domain::preferences::TaggingSettings;
 use crate::domain::preferences::{CategorizationSettings, Preferences, SummarySettings};
 use crate::domain::services::CategorizationResetter;
 use crate::domain::services::MetadataGenerator;
@@ -3268,6 +3269,10 @@ fn seed_channel_with_ai(
 fn categorization_on() -> Preferences {
     let preferences = Preferences::default();
     Preferences {
+        tagging: TaggingSettings {
+            enabled: false,
+            ..TaggingSettings::default()
+        },
         ai_enabled: true,
         categories_enabled: true,
         ollama_url: Some(OllamaUrl::new("http://mac.local:11434").unwrap()),
@@ -3294,6 +3299,10 @@ fn prompted_category(name: &str, members: &[CategoryMember]) -> Category {
 fn summaries_on() -> Preferences {
     let preferences = Preferences::default();
     Preferences {
+        tagging: TaggingSettings {
+            enabled: false,
+            ..TaggingSettings::default()
+        },
         ai_enabled: true,
         ollama_url: Some(OllamaUrl::new("http://mac.local:11434").unwrap()),
         summaries: SummarySettings {

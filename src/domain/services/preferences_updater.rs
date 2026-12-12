@@ -3,6 +3,7 @@ use crate::domain::preferences::{
 };
 use crate::domain::services::{
     CategorizationResetter, CategorizationResetterApi, PlexLabelSyncer, PlexLabelSyncerApi,
+    TagBackfiller, TagBackfillerApi,
 };
 use crate::infrastructure::repositories::sqlite_category_repository::CategoryRepository;
 use crate::infrastructure::repositories::sqlite_preferences_repository::PreferencesRepository;
@@ -24,6 +25,7 @@ pub struct PreferencesUpdater {
     category_repository: Arc<dyn CategoryRepository>,
     anthropic_available: bool,
     plex_label_syncer: Option<PlexLabelSyncer>,
+    tag_backfiller: TagBackfiller,
 }
 
 impl PreferencesUpdater {
@@ -38,6 +40,7 @@ impl PreferencesUpdater {
         categorization_resetter: CategorizationResetter,
         anthropic_available: bool,
         plex_label_syncer: Option<PlexLabelSyncer>,
+        tag_backfiller: TagBackfiller,
     ) -> Self {
         Self {
             repository,
@@ -49,6 +52,7 @@ impl PreferencesUpdater {
             category_repository,
             anthropic_available,
             plex_label_syncer,
+            tag_backfiller,
         }
     }
 }
@@ -59,6 +63,8 @@ pub trait PreferencesUpdaterApi: Send + Sync {
     /// summary settings may succeed where the old ones failed, so they put
     /// every Unavailable summary back to Missing; new categorization settings
     /// delete every unavailable verdict, so those pairs are pending again.
+    /// New tagging settings put every Failed tagging back to Pending, and
+    /// tagging becoming available schedules a tag backfill.
     /// Returns them with the categorization context length they resolve to.
     fn update(
         &self,
@@ -86,6 +92,16 @@ impl PreferencesUpdaterApi for PreferencesUpdater {
         }
         if stored.changes_categorization(&updated) {
             self.reset_failed_categorizations()?;
+        }
+        if stored.changes_tagging(&updated) {
+            self.video_repository
+                .reset_failed_taggings(self.clock.now())
+                .map_err(UpdatePreferencesError::Repository)?;
+        }
+        if !stored.tagging_available() && updated.tagging_available() {
+            self.tag_backfiller
+                .request_backfill(self.clock.now())
+                .map_err(UpdatePreferencesError::Repository)?;
         }
         if stored.changes_plex_playlists(&updated) {
             self.request_label_sync()?;

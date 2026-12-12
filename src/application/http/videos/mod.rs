@@ -47,6 +47,7 @@ const HOME_LIMITS: HomeLimits = HomeLimits {
     category_videos: 6,
     quick_watches: 6,
     latest: 18,
+    moods: 6,
 };
 
 pub async fn list_videos_for_playlist(

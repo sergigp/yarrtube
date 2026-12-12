@@ -8,7 +8,8 @@ use chrono::{DateTime, Utc};
 /// subtitle, chapters or quality check while that late data is due (see the
 /// `late-video-data` capability), a summary while `summaries_wanted` (see
 /// `video-summaries`), and a categorization while `categorization_wanted`
-/// (see `video-categorization`). The thumbnail comes first so its task gets
+/// (see `video-categorization`), and a tagging while `tagging_wanted` (see
+/// `video-tagging`). The thumbnail comes first so its task gets
 /// the lower id and runs before the download holds the video's key. A step
 /// already queued or running is left to `TaskRepository`'s dedupe. A
 /// Discarded video needs nothing (see the `video-discard` capability).
@@ -22,6 +23,7 @@ impl VideoSyncPlan {
         video: &Video,
         summaries_wanted: bool,
         categorization_wanted: bool,
+        tagging_wanted: bool,
         now: DateTime<Utc>,
     ) -> Self {
         if video.download.is_discarded() {
@@ -49,6 +51,10 @@ impl VideoSyncPlan {
             (
                 VideoSyncStep::Categorize,
                 categorization_wanted && video.is_categorization_due(now),
+            ),
+            (
+                VideoSyncStep::Tag,
+                tagging_wanted && video.tagging.is_due(now),
             ),
         ]
         .into_iter()

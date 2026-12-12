@@ -85,6 +85,7 @@ impl TaskViewSearcher {
             | Task::FetchChapters { video_id }
             | Task::SummarizeVideo { video_id }
             | Task::CategorizeVideo { video_id }
+            | Task::TagVideo { video_id }
             | Task::UpgradeQuality { video_id, .. }
             | Task::SyncVideo { video_id } => self.resolve_video(VideoId::new(video_id.clone())?),
             Task::DeleteVideoFile { filename, .. } => Ok(filename
@@ -97,6 +98,7 @@ impl TaskViewSearcher {
             Task::UpdateYtdlp
             | Task::SyncPlexLabels
             | Task::SyncPlexWatchState
+            | Task::BackfillTags
             | Task::Unreadable { .. } => Ok(HashMap::new()),
         }
     }

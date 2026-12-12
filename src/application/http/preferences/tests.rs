@@ -1,4 +1,5 @@
 use super::*;
+use crate::application::http::test_support;
 use crate::application::http::test_support::categorization_resetter;
 use crate::domain::category::{Category, CategoryColor, CategoryId, CategoryName, CategoryPrompt};
 use crate::domain::llm_server::Effort;
@@ -358,6 +359,7 @@ async fn it_should_reset_failed_verdicts_when_the_categorization_model_changes()
             categorization_resetter(db.database()),
             false,
             None,
+            test_support::tag_backfiller(db.database(), fixed_timestamp()),
         );
 
         update(preferences_updater, request).await.unwrap();
@@ -428,6 +430,7 @@ async fn it_should_reset_failed_verdicts_when_the_categorization_generation_sett
             categorization_resetter(db.database()),
             false,
             None,
+            test_support::tag_backfiller(db.database(), fixed_timestamp()),
         );
 
         update(preferences_updater, request).await.unwrap();
@@ -508,6 +511,7 @@ async fn it_should_keep_failed_verdicts_when_the_same_settings_are_saved() {
             categorization_resetter(db.database()),
             false,
             None,
+            test_support::tag_backfiller(db.database(), fixed_timestamp()),
         );
 
         update(preferences_updater, request).await.unwrap();
@@ -536,6 +540,7 @@ async fn it_should_keep_failed_verdicts_when_the_shipped_categorization_prompt_i
         categorization_resetter(db.database()),
         false,
         None,
+        test_support::tag_backfiller(db.database(), fixed_timestamp()),
     );
     let request = UpdatePreferencesRequest {
         categorization_prompt: Some(Some(CategorizationPrompt::shipped().as_str().to_string())),
@@ -1354,6 +1359,7 @@ async fn it_should_save_the_anthropic_provider_and_settings() {
         categorization_resetter(db.database()),
         true,
         None,
+        test_support::tag_backfiller(db.database(), fixed_timestamp()),
     );
     let request = UpdatePreferencesRequest {
         ai_provider: Some("anthropic".to_string()),
@@ -1388,6 +1394,7 @@ async fn it_should_save_the_anthropic_provider_and_settings() {
                 summaries_effort: Effort::High,
                 categorization_model: CategorizationModel::new("claude-opus-5-5").unwrap(),
                 categorization_effort: Effort::Medium,
+                ..Default::default()
             },
             ..ollama_settings
         })
@@ -1463,6 +1470,7 @@ async fn it_should_enable_ai_on_anthropic_without_an_ollama_url() {
         categorization_resetter(db.database()),
         true,
         None,
+        test_support::tag_backfiller(db.database(), fixed_timestamp()),
     );
     let request = UpdatePreferencesRequest {
         ai_enabled: Some(true),
@@ -1543,6 +1551,7 @@ async fn it_should_reset_failed_summaries_when_the_provider_changes() {
             categorization_resetter(db.database()),
             true,
             None,
+            test_support::tag_backfiller(db.database(), fixed_timestamp()),
         );
 
         update(preferences_updater, request).await.unwrap();
@@ -1609,6 +1618,7 @@ async fn it_should_reset_failed_verdicts_when_the_anthropic_categorization_effor
             categorization_resetter(db.database()),
             true,
             None,
+            test_support::tag_backfiller(db.database(), fixed_timestamp()),
         );
 
         update(preferences_updater, request).await.unwrap();
@@ -1748,6 +1758,7 @@ async fn it_should_request_a_label_sync_now_when_a_playlist_preference_changes()
         categorization_resetter(db.database()),
         false,
         Some(label_syncer(&db, task_repository.clone())),
+        test_support::tag_backfiller(db.database(), fixed_timestamp()),
     );
     let request = UpdatePreferencesRequest {
         plex_playlist_watched: Some("drop".to_string()),
@@ -1786,6 +1797,7 @@ async fn it_should_not_request_a_label_sync_when_a_playlist_preference_is_saved_
         categorization_resetter(db.database()),
         false,
         Some(label_syncer(&db, task_repository.clone())),
+        test_support::tag_backfiller(db.database(), fixed_timestamp()),
     );
     let request = UpdatePreferencesRequest {
         plex_playlist_order: Some("newest_first".to_string()),
@@ -1820,6 +1832,7 @@ async fn it_should_save_a_playlist_preference_without_plex_configured() {
         categorization_resetter(db.database()),
         false,
         None,
+        test_support::tag_backfiller(db.database(), fixed_timestamp()),
     );
     let request = UpdatePreferencesRequest {
         plex_playlist_order: Some("oldest_first".to_string()),
@@ -1923,6 +1936,7 @@ fn any_preferences_updater() -> PreferencesUpdater {
         categorization_resetter(database()),
         false,
         None,
+        test_support::tag_backfiller(database(), fixed_timestamp()),
     )
 }
 
@@ -1940,6 +1954,7 @@ fn preferences_updater(
         categorization_resetter(db.database()),
         false,
         None,
+        test_support::tag_backfiller(db.database(), fixed_timestamp()),
     )
 }
 

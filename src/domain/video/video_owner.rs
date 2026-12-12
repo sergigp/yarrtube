@@ -15,6 +15,8 @@ pub struct VideoOwner {
     pub categorization_enabled: bool,
     /// The channel's or playlist's name.
     pub source_name: String,
+    /// A channel, or a playlist not excluded from home.
+    pub shown_on_home: bool,
 }
 
 impl VideoOwner {
