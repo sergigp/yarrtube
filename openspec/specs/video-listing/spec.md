@@ -91,19 +91,21 @@ The system SHALL provide an HTTP endpoint that returns, in one response, the dow
 
 A playlist excluded from home SHALL NOT be the source of any video in any section. A video it tracks SHALL still appear when another source that is not excluded tracks it, through that source.
 
-"Continue watching" SHALL hold up to 6 videos the user has started and not finished recently:
-- each is unwatched, with a saved playback position that counts as started (see `watch-state`'s "Started Playback Position"), and was last played within the past 7 days
+"New for you" SHALL come first, as described in `home-ranking`'s "New For You", "New For You Wildcard" and "New For You Reasons", under `new_for_you`, each video with its `reason`.
+
+"Continue watching" SHALL hold up to 3 videos the user has started and not finished recently:
+- each is unwatched, with a saved playback position that counts as started (see `watch-state`'s "Started Playback Position"), was last played within the past 5 days, and is neither abandoned nor fatigued out (see `home-ranking`)
 - ordered by last played time, most recent first
 
 "Quick watches" SHALL hold up to 6 short videos:
-- each is unwatched, with a recorded duration shorter than 15 minutes (900 seconds), and not shown under "Continue watching" or any category section
-- ordered by sync time (the time the video was recorded by the system), newest first
+- each is unwatched, with a recorded duration shorter than 15 minutes (900 seconds), neither abandoned nor fatigued out, and not shown under "New for you", "Continue watching" or any category section
+- ordered by `home-ranking`'s "Home Ranking Score"
 
 Category sections, described in "Home Category Sections", SHALL come after "Continue watching" and before "Quick watches".
 
 In these sections, a YouTube video tracked by more than one source SHALL appear once, from a tracking channel when there is one.
 
-"Latest videos" SHALL hold up to 18 videos that are not shown under "Continue watching", any category section or "Quick watches", ordered by sync time, newest first, once per source that tracks them.
+"Latest videos" SHALL hold up to 18 videos that are not shown under "New for you", "Continue watching", any category section or "Quick watches", ordered by sync time, newest first, once per source that tracks them, whether or not they are abandoned or fatigued out.
 
 Only the videos a section shows SHALL be left out of the sections after it.
 
@@ -119,19 +121,23 @@ Each returned video SHALL include:
 
 #### Scenario: Nothing downloaded
 - **WHEN** no downloaded video is recorded
-- **THEN** the daemon responds with HTTP status 200, three empty sections and no category sections
+- **THEN** the daemon responds with HTTP status 200, four empty sections and no category sections
 
 #### Scenario: A started short video counts as continue watching
 - **WHEN** a video qualifies for both "Continue watching" and "Quick watches"
 - **THEN** it appears under "Continue watching" only
 
 #### Scenario: A video shown above is not repeated in latest videos
-- **WHEN** a video appears under "Continue watching", a category section or "Quick watches"
+- **WHEN** a video appears under "New for you", "Continue watching", a category section or "Quick watches"
 - **THEN** it does not appear under "Latest videos"
+
+#### Scenario: A new for you video is not repeated below
+- **WHEN** a short, fresh video of a followed source appears under "New for you"
+- **THEN** it does not appear under "Quick watches" or any category section
 
 #### Scenario: Sections are bounded
 - **WHEN** more videos qualify for a section than it holds
-- **THEN** "Continue watching" and "Quick watches" hold at most 6 videos each, and "Latest videos" at most 18
+- **THEN** "Continue watching" holds at most 3 videos, "Quick watches" at most 6, and "Latest videos" at most 18
 
 #### Scenario: A video left out of a full section can appear further down
 - **WHEN** a video qualifies for a section that is already full
@@ -145,33 +151,53 @@ Each returned video SHALL include:
 - **WHEN** an unwatched, downloaded video with a saved position was last played more than 7 days ago
 - **THEN** it does not appear under "Continue watching", and appears under "Latest videos" instead
 
+#### Scenario: A video not played for over 5 days is not continued
+- **WHEN** an unwatched, downloaded video with a started position was last played 6 days ago
+- **THEN** it does not appear under "Continue watching", and appears under "Latest videos" instead
+
 #### Scenario: A barely started video is not continued
 - **WHEN** an unwatched video's saved position is 30 seconds or less
 - **THEN** it does not appear under "Continue watching"
 
 #### Scenario: A video sampled for a small share is not continued
-- **WHEN** an unwatched 40-minute video played within the past 7 days has a saved position of 7 minutes (under 20%)
+- **WHEN** an unwatched 40-minute video played within the past 5 days has a saved position of 7 minutes (under 20%)
 - **THEN** it does not appear under "Continue watching", and appears under "Latest videos" instead
 
 #### Scenario: A video played for 20% is continued
-- **WHEN** an unwatched 40-minute video played within the past 7 days has a saved position of 8 minutes
+- **WHEN** an unwatched 40-minute video played within the past 5 days has a saved position of 8 minutes
 - **THEN** it appears under "Continue watching"
 
 #### Scenario: A long video played for 10 minutes is continued
-- **WHEN** an unwatched 2-hour video played within the past 7 days has a saved position of 10 minutes
+- **WHEN** an unwatched 2-hour video played within the past 5 days has a saved position of 10 minutes
 - **THEN** it appears under "Continue watching"
 
 #### Scenario: A video with no known duration is continued past 30 seconds
-- **WHEN** an unwatched video with no recorded duration, played within the past 7 days, has a saved position of 31 seconds
+- **WHEN** an unwatched video with no recorded duration, played within the past 5 days, has a saved position of 31 seconds
 - **THEN** it appears under "Continue watching"
 
 #### Scenario: A watched or never played video is not continued
 - **WHEN** a video is watched, or has no last played time
 - **THEN** it does not appear under "Continue watching"
 
+#### Scenario: An abandoned long video is not continued
+- **WHEN** an unwatched 3-hour video was last played 4 days ago at 12 minutes
+- **THEN** it does not appear under "Continue watching", and appears under "Latest videos" instead
+
+#### Scenario: A fatigued-out video is not continued
+- **WHEN** a video that qualifies for "Continue watching" is fatigued out
+- **THEN** it does not appear under "Continue watching", and appears under "Latest videos" instead
+
+#### Scenario: Quick watches are ordered by score
+- **WHEN** two short, unwatched videos of the same age come from sources with affinity 0.7 and 0.2
+- **THEN** the one from the source with affinity 0.7 comes first under "Quick watches"
+
 #### Scenario: Quick watches are ordered by sync time
-- **WHEN** two short, unwatched videos were synced at different times
+- **WHEN** two short, unwatched videos have the same score and were synced at different times
 - **THEN** the more recently synced one comes first under "Quick watches"
+
+#### Scenario: Fatigued-out and abandoned videos are not quick watches
+- **WHEN** a short, unwatched video is fatigued out or abandoned
+- **THEN** it does not appear under "Quick watches", and appears under "Latest videos" instead
 
 #### Scenario: A video of 15 minutes or longer is not a quick watch
 - **WHEN** an unwatched video lasts 900 seconds or more
@@ -190,7 +216,7 @@ Each returned video SHALL include:
 - **THEN** it appears in no section
 
 #### Scenario: A video tracked by two sources appears once above latest videos
-- **WHEN** a video that qualifies for "Continue watching" or "Quick watches" is tracked by both a channel and a playlist
+- **WHEN** a video that qualifies for "New for you", "Continue watching" or "Quick watches" is tracked by both a channel and a playlist
 - **THEN** it appears once, from the channel
 
 #### Scenario: Latest videos lists a video once per source
@@ -199,7 +225,7 @@ Each returned video SHALL include:
 
 #### Scenario: Latest videos are ordered by sync time
 - **WHEN** videos under "Latest videos" were synced at different times
-- **THEN** they are ordered newest first
+- **THEN** they are ordered newest first, whatever their score or fatigue
 
 #### Scenario: Card fields
 - **WHEN** a video is returned in any section
@@ -319,22 +345,34 @@ Each video returned by the home endpoint and the category videos endpoint SHALL 
 - **THEN** its category identifiers are those of ["Chess", "Streams"]
 
 ### Requirement: Home Category Sections
-The home endpoint SHALL return up to 3 category sections, each with the category's identifier, name and color and up to 6 of its pending videos: downloaded, unwatched videos from the home sources that belong to the category and are not shown under "Continue watching" or an earlier category section, newest sync first. A category with no such videos SHALL get no section.
+The home endpoint SHALL return up to 3 category sections, each with the category's identifier, name and color and up to 6 of its pending videos: downloaded, unwatched videos from the home sources that belong to the category, are neither abandoned nor fatigued out, and are not shown under "New for you", "Continue watching" or an earlier category section, ordered by `home-ranking`'s "Home Ranking Score". A category with no such videos SHALL get no section.
 
 #### Scenario: Category with pending videos
-- **WHEN** "Chess" has 2 downloaded, unwatched videos and no other category has any
+- **WHEN** "Chess" has 2 downloaded, unwatched videos with the same score and no other category has any
 - **THEN** the response holds one category section for "Chess", with its identifier, name and color, listing both videos, the more recently synced first
+
+#### Scenario: Ordered by score
+- **WHEN** "Chess" has two pending videos of the same age from sources with affinity 0.2 and 0.7
+- **THEN** the video from the source with affinity 0.7 comes first in the "Chess" section
 
 #### Scenario: Watched videos are not pending
 - **WHEN** every downloaded video of "Chess" is watched
 - **THEN** the response holds no category section for "Chess"
 
+#### Scenario: Fatigued-out and abandoned videos are not pending
+- **WHEN** the only unwatched videos of "Chess" are fatigued out or abandoned
+- **THEN** the response holds no category section for "Chess"
+
 #### Scenario: Category section is bounded
 - **WHEN** "Chess" has 10 pending videos
-- **THEN** its section holds the 6 most recently synced
+- **THEN** its section holds the 6 with the best scores
 
 #### Scenario: Continue watching videos are left out
 - **WHEN** a video of "Chess" is shown under "Continue watching"
+- **THEN** it does not appear in the "Chess" section
+
+#### Scenario: New for you videos are left out
+- **WHEN** a video of "Chess" is shown under "New for you"
 - **THEN** it does not appear in the "Chess" section
 
 #### Scenario: Video in two categories appears once
@@ -350,7 +388,7 @@ The home endpoint SHALL return up to 3 category sections, each with the category
 - **THEN** it can appear in the "Highlights" section, with the channel as its source
 
 ### Requirement: Home Category Section Ranking
-Categories SHALL be ranked by their number of pending videos not shown under "Continue watching", counted in full and not only up to 6, most first, ties broken by category name ignoring case. Sections SHALL follow the ranking; a category left without videos once those shown in earlier sections are removed SHALL be skipped and the next ranked category SHALL take its place, until 3 sections are filled or no category remains.
+Categories SHALL be ranked by their number of pending videos not shown under "New for you" or "Continue watching", counted in full and not only up to 6, most first, ties broken by category name ignoring case. Sections SHALL follow the ranking; a category left without videos once those shown in earlier sections are removed SHALL be skipped and the next ranked category SHALL take its place, until 3 sections are filled or no category remains.
 
 #### Scenario: Most pending first
 - **WHEN** "Chess" has 4 pending videos, "Science" has 9 and "Streams" has 1
@@ -368,8 +406,16 @@ Categories SHALL be ranked by their number of pending videos not shown under "Co
 - **WHEN** every pending video of the second-ranked category is shown in the first-ranked section, and a fourth category has pending videos
 - **THEN** the second-ranked category gets no section and the fourth one does
 
+#### Scenario: Fatigued-out videos are not counted
+- **WHEN** "Chess" has 5 unwatched videos of which 3 are fatigued out, and "Science" has 3 pending videos
+- **THEN** "Science" comes before "Chess"
+
 ### Requirement: Home Sections Follow Preferences
-The home endpoint SHALL return an empty list for each section turned off in the preferences: "Continue watching" when `home_show_continue_watching` is off, "Quick watches" when `home_show_quick_watches` is off, "Latest videos" when `home_show_latest` is off, and no category sections when `home_show_categories` or `categories_enabled` is off. A section turned off SHALL show no video, so videos it would have held can appear in the sections after it.
+The home endpoint SHALL return an empty list for each section turned off in the preferences: "New for you" when `home_show_new_for_you` is off, "Continue watching" when `home_show_continue_watching` is off, "Quick watches" when `home_show_quick_watches` is off, "Latest videos" when `home_show_latest` is off, and no category sections when `home_show_categories` or `categories_enabled` is off. A section turned off SHALL show no video, so videos it would have held can appear in the sections after it.
+
+#### Scenario: New for you turned off
+- **WHEN** `home_show_new_for_you` is off and a fresh, short video of a followed source is downloaded
+- **THEN** "New for you" is empty and the video appears under "Quick watches"
 
 #### Scenario: Continue watching turned off
 - **WHEN** `home_show_continue_watching` is off and an unwatched short video has been started recently
