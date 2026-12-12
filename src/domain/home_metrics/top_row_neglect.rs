@@ -23,7 +23,7 @@ impl TopRowNeglect {
             .filter(|(youtube_id, (first_seen_at, visits))| {
                 *visits >= IGNORED_FROM_VISITS
                     && !plays.iter().any(|play| {
-                        play.youtube_id == **youtube_id && play.started_at >= *first_seen_at
+                        &play.youtube_id == **youtube_id && play.started_at >= *first_seen_at
                     })
             })
             .count();
