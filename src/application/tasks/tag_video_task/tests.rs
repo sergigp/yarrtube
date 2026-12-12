@@ -10,7 +10,9 @@ use crate::domain::preferences::{
 use crate::domain::services::VideoOwnerFinder;
 use crate::domain::shared::{Quality, ReconcileInterval};
 use crate::domain::task::TaskOutcome;
-use crate::domain::video::{StepState, StepStatus, Video, VideoChapter, VideoId, YoutubeVideoId};
+use crate::domain::video::{
+    RetryAttempts, StepState, StepStatus, Video, VideoChapter, VideoId, YoutubeVideoId,
+};
 use crate::domain::video_metadata::VideoMetadata;
 use crate::domain::video_summary::{SummaryText, VideoSummary};
 use crate::domain::video_tags::{Mood, OFFERED_TOPICS, TagAuthor, Topic, VideoTags};
@@ -221,7 +223,10 @@ fn it_should_send_the_saved_anthropic_tagging_settings() {
 #[test]
 fn it_should_tag_a_video_with_its_mood_and_topics() {
     let db = TestDatabase::new();
-    let video = video();
+    let video = Video {
+        updated_at: now() - Duration::days(1),
+        ..video()
+    };
     seed(&db, &video);
 
     let result = run(&task(&db, llm(vec![reply(CHESS)])), &video);
@@ -238,7 +243,20 @@ fn it_should_tag_a_video_with_its_mood_and_topics() {
             tagged_at: now(),
         }]
     );
-    assert_eq!(tagging(&db, &video).status, StepStatus::Done);
+    assert_eq!(
+        SqliteVideoRepository::new(db.database())
+            .find(&video.id)
+            .unwrap(),
+        Some(Video {
+            version: 1,
+            tagging: StepState {
+                status: StepStatus::Done,
+                attempts: RetryAttempts::default(),
+            },
+            updated_at: now(),
+            ..video
+        })
+    );
 }
 
 #[test]
@@ -370,6 +388,20 @@ fn it_should_skip_if_ai_is_off() {
         ai_enabled: false,
         ..ai_on()
     });
+}
+
+#[test]
+fn it_should_skip_if_the_video_is_already_tagged() {
+    let db = TestDatabase::new();
+    let video = video().mark_tagged(now());
+    seed(&db, &video);
+    let llm = llm(vec![]);
+
+    let result = run(&task(&db, llm.clone()), &video);
+
+    assert_eq!(result, Ok(TaskOutcome::Done));
+    assert_eq!(llm.chats(), vec![]);
+    assert_eq!(tags(&db), vec![]);
 }
 
 #[test]

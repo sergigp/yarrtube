@@ -45,6 +45,17 @@ mod tests {
     }
 
     #[test]
+    fn it_should_count_every_mood_in_the_total() {
+        let moods = SourceMoods {
+            listen: 7,
+            focus: 0,
+            light: 3,
+        };
+
+        assert_eq!(moods.dominant(), Some(Mood::Listen));
+    }
+
+    #[test]
     fn it_should_find_no_mood_if_mixed() {
         assert_eq!(moods(5, 5).dominant(), None);
     }

@@ -56,9 +56,17 @@ mod tests {
 
     #[test]
     fn it_should_list_the_most_used_topics_first() {
-        let vocabulary = vocabulary(&[&["cooking"], &["chess"], &["chess"]]);
+        let vocabulary = vocabulary(&[
+            &["chess"],
+            &["sourdough", "cooking"],
+            &["sourdough", "cooking"],
+            &["sourdough"],
+        ]);
 
-        assert_eq!(vocabulary.topics(), [topic("chess"), topic("cooking")]);
+        assert_eq!(
+            vocabulary.topics(),
+            [topic("sourdough"), topic("cooking"), topic("chess")]
+        );
     }
 
     #[test]

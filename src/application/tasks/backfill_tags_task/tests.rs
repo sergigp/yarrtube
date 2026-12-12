@@ -37,15 +37,16 @@ fn it_should_queue_the_tagging_of_every_eligible_untagged_video() {
     (0..40).for_each(|i| seed_video(&db, &format!("new{i}"), None));
     (0..10).for_each(|i| seed_video(&db, &format!("recent{i}"), Some(10)));
     (0..25).for_each(|i| seed_video(&db, &format!("old{i}"), Some(120)));
+    (0..5).for_each(|i| insert(&db, video(&format!("done{i}"), None).mark_tagged(now())));
 
     let counts = tag_backfiller(db.database(), now()).backfill().unwrap();
 
     assert_eq!(
         counts,
         TagBackfill {
-            eligible: 50,
+            eligible: 55,
             queued: 50,
-            already_tagged: 0,
+            already_tagged: 5,
             skipped: 25,
         }
     );
