@@ -35,7 +35,7 @@
 
 ## Documentation
 
-- [ ] Write `doc/HOME.md` (the home sections in order, what "New for you" picks and why, the wildcard and reasons, fatigue, abandonment, what is recorded and for how long, the `home_show_*` switches); link it from `README.md`'s features and docs list and from `CLAUDE.md`'s docs line. No upgrade or migration notes (beta).
+- [x] Write `doc/HOME.md` (the home sections in order, what "New for you" picks and why, the wildcard and reasons, fatigue, abandonment, what is recorded and for how long, the `home_show_*` switches); link it from `README.md`'s features and docs list and from `CLAUDE.md`'s docs line. No upgrade or migration notes (beta).
 
 ## Verification
 
