@@ -27,7 +27,7 @@
 
 ## Documentation
 
-- [ ] `doc/HOME.md`: a short "Home insights" section (where the page is, what a hit is, the 12-hour limit, the 5-visit minimum, the supporting measures in one line each); `doc/ARCHITECTURE.md`: mention `home_metrics` and `HomeMetricsReader` computing on request from the home signals; the `row` values in any doc listing them include `wildcard`. No upgrade or migration notes.
+- [x] `doc/HOME.md`: a short "Home insights" section (where the page is, what a hit is, the 12-hour limit, the 5-visit minimum, the supporting measures in one line each); `doc/ARCHITECTURE.md`: mention `home_metrics` and `HomeMetricsReader` computing on request from the home signals; the `row` values in any doc listing them include `wildcard`. No upgrade or migration notes.
 
 ## Verification
 

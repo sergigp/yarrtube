@@ -96,7 +96,27 @@ In Yarrtube's own database, kept for 180 days:
 - **Cards seen**: those at least half on screen for 1 second, once per video
   and visit, with the row and position.
 - **Plays**: where each playback started (home, channel, search, queue, …)
-  and how far it got.
+  and how far it got, when it first reached half of the video, and whether the
+  video was already watched. The wildcard card is recorded as its own row,
+  `wildcard`.
+
+## Home insights
+
+**Settings → Home insights** (`/settings/home-insights`) shows whether the home
+works, over the last 8 weeks (7-day periods ending now).
+
+A visit is a **hit** when a video you opened from a home card, and had not
+already watched, reaches half its duration or becomes watched by playing,
+within 12 hours of starting. Marking it watched does not count. The **hit rate**
+is the share of visits that are hits; it shows from 5 visits.
+
+- **Hits per row**: cards seen, plays and hits of each row.
+- **Clicked cards**: which card of which row you play.
+- **Ignored in New for you**: cards seen in 3 or more visits and never played.
+- **Catch-up delay**: for the sources you like most, the median time from
+  publication to watched.
+
+The numbers come from `GET /api/home/metrics?weeks=8` (1 to 25 weeks).
 
 ## Turning sections off
 
