@@ -1,9 +1,7 @@
 use super::*;
 use crate::domain::channel::{Channel, ChannelHandle, VideoLimit};
 use crate::domain::channel_video::ChannelVideo;
-use crate::domain::llm_server::{
-    Effort, LlmChat, LlmModel, LlmReply, LlmServer, OllamaUrl,
-};
+use crate::domain::llm_server::{Effort, LlmChat, LlmModel, LlmReply, LlmServer, OllamaUrl};
 use crate::domain::playlist::PlaylistPath;
 use crate::domain::preferences::{
     AiProvider, AnthropicSettings, ContextLength, Preferences, SummaryModel, TaggingModel,
@@ -12,9 +10,7 @@ use crate::domain::preferences::{
 use crate::domain::services::VideoOwnerFinder;
 use crate::domain::shared::{Quality, ReconcileInterval};
 use crate::domain::task::TaskOutcome;
-use crate::domain::video::{
-    StepState, StepStatus, Video, VideoChapter, VideoId, YoutubeVideoId,
-};
+use crate::domain::video::{StepState, StepStatus, Video, VideoChapter, VideoId, YoutubeVideoId};
 use crate::domain::video_metadata::VideoMetadata;
 use crate::domain::video_summary::{SummaryText, VideoSummary};
 use crate::domain::video_tags::{Mood, TagAuthor, Topic, VideoTags};
@@ -93,10 +89,7 @@ fn it_should_send_the_videos_details_and_summary() {
         ),
         "Summary: Magnus wins.".to_string(),
     ];
-    assert!(
-        expected.iter().all(|part| user.contains(part)),
-        "{user}"
-    );
+    assert!(expected.iter().all(|part| user.contains(part)), "{user}");
 }
 
 #[test]
@@ -540,7 +533,10 @@ fn seed_metadata(db: &TestDatabase, video: &Video) {
 }
 
 fn topics(names: &[&str]) -> Vec<Topic> {
-    names.iter().map(|name| Topic::new(*name).unwrap()).collect()
+    names
+        .iter()
+        .map(|name| Topic::new(*name).unwrap())
+        .collect()
 }
 
 /// Every stored tags but the seeded ones.

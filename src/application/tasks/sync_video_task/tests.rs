@@ -25,6 +25,7 @@ use crate::domain::video::DownloadedQuality;
 use crate::domain::video::StepStatus;
 use crate::domain::video::Subtitles;
 use crate::domain::video::Thumbnail;
+use crate::domain::video::WatchedVia;
 use crate::domain::video::{EpisodeNumber, StepState, Video, VideoChapter, YoutubeVideoId};
 use crate::domain::video_category::{
     Verdict, VerdictAuthor, VideoCategories, VideoCategoriesChanged, VideoCategoryVerdict,
@@ -3635,4 +3636,125 @@ fn video_categorizer(database: Database) -> Arc<VideoCategorizer> {
         Arc::new(SqliteVideoRepository::new(database.clone())),
         categorization_resetter(database),
     ))
+}
+
+#[test]
+fn it_should_schedule_the_tagging_of_a_downloaded_video() {
+    assert!(tagging_scheduled(downloaded_video(), tagging_on()));
+}
+
+#[test]
+fn it_should_schedule_the_tagging_of_an_old_unwatched_video() {
+    let video = Video {
+        synced_at: Some(fixed_timestamp() - chrono::Duration::days(700)),
+        ..downloaded_video()
+    };
+
+    assert!(tagging_scheduled(video, tagging_on()));
+}
+
+#[test]
+fn it_should_schedule_the_tagging_of_a_recently_published_watched_video() {
+    let video = downloaded_video().mark_watched(fixed_timestamp(), WatchedVia::Manual);
+
+    assert!(tagging_scheduled(video, tagging_on()));
+}
+
+#[test]
+fn it_should_not_schedule_tagging_before_the_download() {
+    assert!(!tagging_scheduled(my_video(), tagging_on()));
+}
+
+#[test]
+fn it_should_not_schedule_tagging_for_a_playlist_excluded_from_home() {
+    let db = TestDatabase::new();
+    let video = downloaded_video();
+    let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
+    video_repository.insert(&video).unwrap();
+    SqlitePlaylistRepository::new(db.database())
+        .insert(&my_playlist().with_exclude_from_home(true))
+        .unwrap();
+    SqlitePlaylistVideoRepository::new(db.database())
+        .save(&PlaylistVideo::create(
+            my_playlist_id(),
+            video.id.clone(),
+            1,
+            fixed_timestamp(),
+        ))
+        .unwrap();
+
+    assert!(!sync_and_find_tagging(&db, &video, tagging_on()));
+}
+
+#[test]
+fn it_should_not_schedule_tagging_of_a_watched_video_published_over_90_days_ago() {
+    let video = Video {
+        synced_at: Some(fixed_timestamp() - chrono::Duration::days(120)),
+        ..downloaded_video()
+    }
+    .mark_watched(fixed_timestamp(), WatchedVia::Manual);
+
+    assert!(!tagging_scheduled(video, tagging_on()));
+}
+
+#[test]
+fn it_should_not_schedule_tagging_while_tagging_is_unavailable() {
+    let off = Preferences {
+        tagging: TaggingSettings {
+            enabled: false,
+            ..TaggingSettings::default()
+        },
+        ..tagging_on()
+    };
+
+    assert!(!tagging_scheduled(downloaded_video(), off));
+}
+
+#[test]
+fn it_should_not_schedule_a_done_tagging() {
+    let video = downloaded_video().mark_tagged(fixed_timestamp());
+
+    assert!(!tagging_scheduled(video, tagging_on()));
+}
+
+fn tagging_on() -> Preferences {
+    Preferences {
+        ai_enabled: true,
+        ollama_url: Some(OllamaUrl::new("http://mac.local:11434").unwrap()),
+        ..Preferences::default()
+    }
+}
+
+/// Whether a sync of the channel video `video` queues its tagging.
+fn tagging_scheduled(video: Video, preferences: Preferences) -> bool {
+    let db = TestDatabase::new();
+    SqliteVideoRepository::new(db.database())
+        .insert(&video)
+        .unwrap();
+    seed_channel_with_summaries(&db, &video, false);
+    sync_and_find_tagging(&db, &video, preferences)
+}
+
+fn sync_and_find_tagging(db: &TestDatabase, video: &Video, preferences: Preferences) -> bool {
+    let task_repository = Arc::new(SqliteTaskRepository::new(
+        db.database(),
+        Arc::new(FixedClock(fixed_timestamp())),
+    ));
+    let preferences_repository = Arc::new(SqlitePreferencesRepository::new(db.database()));
+    preferences_repository.save(&preferences).unwrap();
+    sync_task_of_downloaded_video(
+        db,
+        Arc::new(SqliteVideoRepository::new(db.database())),
+        task_repository.clone(),
+        preferences_repository,
+    )
+    .handle(&Task::SyncVideo {
+        video_id: video.id.as_str().to_string(),
+    })
+    .unwrap();
+    task_repository
+        .list_non_completed()
+        .unwrap()
+        .iter()
+        .any(|scheduled| matches!(scheduled.task, Task::TagVideo { .. }))
 }

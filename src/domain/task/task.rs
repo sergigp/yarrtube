@@ -241,6 +241,8 @@ mod tests {
                 TaskLane::Download,
                 TaskLane::Summaries,
                 TaskLane::Summaries,
+                TaskLane::Tagging,
+                TaskLane::Light,
                 TaskLane::Light,
             ]
         );
@@ -269,7 +271,9 @@ mod tests {
                 video_key.clone(),
                 video_key.clone(),
                 video_key.clone(),
+                video_key.clone(),
                 video_key,
+                None,
                 None,
             ]
         );
@@ -308,7 +312,7 @@ mod tests {
             output_dirs,
             vec![
                 None, None, None, music, None, None, None, None, None, None, None, None, None,
-                None, None, None, None,
+                None, None, None, None, None, None,
             ]
         );
     }
@@ -324,7 +328,7 @@ mod tests {
             video_ids,
             vec![
                 None, None, rec1, None, None, None, None, rec1, rec1, rec1, None, None, None, rec1,
-                None, None, None,
+                None, None, None, None, None,
             ]
         );
     }
@@ -340,7 +344,7 @@ mod tests {
             deleted_paths,
             vec![
                 None, None, None, None, chill, chill, None, None, None, None, None, None, None,
-                None, None, None, None,
+                None, None, None, None, None, None,
             ]
         );
     }
@@ -406,6 +410,10 @@ mod tests {
             Task::CategorizeVideo {
                 video_id: "rec1".to_string(),
             },
+            Task::TagVideo {
+                video_id: "rec1".to_string(),
+            },
+            Task::BackfillTags,
             Task::Unreadable {
                 task_type: "download_video".to_string(),
                 payload: "{}".to_string(),
