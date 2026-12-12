@@ -42,7 +42,7 @@ const SEARCH_LIMIT: usize = 20;
 
 const HOME_LIMITS: HomeLimits = HomeLimits {
     new_for_you: 8,
-    continue_watching: 6,
+    continue_watching: 3,
     category_sections: 3,
     category_videos: 6,
     quick_watches: 6,

@@ -2086,12 +2086,12 @@ async fn it_should_show_videos_left_out_of_a_full_section_further_down_on_home()
         response,
         Ok(HomeResponse {
             new_for_you: vec![],
-            continue_watching: numbered_started_videos(0..6),
+            continue_watching: numbered_started_videos(0..3),
             categories: vec![],
             quick_watches: (1..7).rev().map(short_video_response).collect(),
             latest: [short_video_response(0)]
                 .into_iter()
-                .chain(numbered_started_videos(6..7))
+                .chain(numbered_started_videos(3..7))
                 .collect(),
         })
     );
@@ -3101,7 +3101,7 @@ async fn it_should_order_continue_watching_by_last_played_first_on_home() {
 }
 
 #[tokio::test]
-async fn it_should_continue_only_videos_played_within_a_week_on_home() {
+async fn it_should_continue_only_videos_played_within_5_days_on_home() {
     let db = TestDatabase::new();
     let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
     let playlist_video_repository = Arc::new(SqlitePlaylistVideoRepository::new(db.database()));
@@ -3112,10 +3112,10 @@ async fn it_should_continue_only_videos_played_within_a_week_on_home() {
         playlist_video_repository.as_ref(),
         "PL1",
         &started_video(
-            "vid_week_ago",
-            "A Week Ago",
+            "vid_5_days_ago",
+            "5 Days Ago",
             120,
-            watched_timestamp() - Duration::days(7),
+            watched_timestamp() - Duration::days(5),
         ),
     );
     save_playlist_video(
@@ -3123,10 +3123,10 @@ async fn it_should_continue_only_videos_played_within_a_week_on_home() {
         playlist_video_repository.as_ref(),
         "PL1",
         &started_video(
-            "vid_over_a_week_ago",
-            "Over A Week Ago",
+            "vid_over_5_days_ago",
+            "Over 5 Days Ago",
             120,
-            watched_timestamp() - Duration::days(7) - Duration::seconds(1),
+            watched_timestamp() - Duration::days(5) - Duration::seconds(1),
         ),
     );
     let video_searcher = VideoSearcher::new(
@@ -3152,12 +3152,12 @@ async fn it_should_continue_only_videos_played_within_a_week_on_home() {
             continue_watching: vec![HomeVideoResponse {
                 position_seconds: 120,
                 in_progress: true,
-                ..home_video_response("vid_week_ago", "A Week Ago", playlist_source())
+                ..home_video_response("vid_5_days_ago", "5 Days Ago", playlist_source())
             }],
             latest: vec![HomeVideoResponse {
                 position_seconds: 120,
                 in_progress: true,
-                ..home_video_response("vid_over_a_week_ago", "Over A Week Ago", playlist_source())
+                ..home_video_response("vid_over_5_days_ago", "Over 5 Days Ago", playlist_source())
             }],
             ..empty_home()
         })
@@ -9451,6 +9451,41 @@ async fn it_should_leave_an_abandoned_video_out_of_continue_watching_and_ranked_
     );
 }
 
+#[tokio::test]
+async fn it_should_cap_continue_watching_at_3() {
+    let db = TestDatabase::new();
+    (1..=4).for_each(|days| {
+        save_started(&db, &format!("started{days}"), days);
+    });
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(home.continue_watching, ["started1", "started2", "started3"]);
+}
+
+#[tokio::test]
+async fn it_should_leave_videos_not_played_for_5_days_out_of_continue_watching() {
+    let db = TestDatabase::new();
+    save_started(&db, "four-days", 4);
+    save_started(&db, "six-days", 6);
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(home.continue_watching, ["four-days"]);
+}
+
+#[tokio::test]
+async fn it_should_leave_fatigued_out_videos_out_of_continue_watching() {
+    let db = TestDatabase::new();
+    save_started(&db, "kept", 1);
+    let ignored = save_started(&db, "ignored", 1);
+    show_in_visits(&db, &ignored, 8);
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(home.continue_watching, ["kept"]);
+}
+
 async fn favorite(video_favoriter: VideoFavoriter, id: &str) -> Result<StatusCode, ApiError> {
     favorite_video(State(video_favoriter), Path(id.to_string())).await
 }
@@ -10912,4 +10947,16 @@ async fn home_ids(db: &TestDatabase) -> HomeIds {
         quick_watches: ids(home.quick_watches),
         latest: ids(home.latest),
     }
+}
+
+/// A video stopped 10 minutes in, last played `days_ago`.
+fn save_started(db: &TestDatabase, youtube_id: &str, days_ago: i64) -> Video {
+    let video = started_video(
+        youtube_id,
+        youtube_id,
+        600,
+        watched_timestamp() - chrono::Duration::days(days_ago),
+    );
+    save_published(db, "@somechannel", &video, fixed_timestamp());
+    video
 }

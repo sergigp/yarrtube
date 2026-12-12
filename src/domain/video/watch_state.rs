@@ -5,7 +5,7 @@ use chrono::{DateTime, Duration, Utc};
 
 /// How long after it was last played a started video is still offered to
 /// continue watching.
-const IN_PROGRESS_WINDOW: Duration = Duration::days(7);
+const IN_PROGRESS_WINDOW: Duration = Duration::days(5);
 
 /// How long a video dropped early is left before it counts as abandoned.
 const ABANDONED_AFTER: Duration = Duration::days(3);
@@ -40,7 +40,7 @@ impl WatchState {
     }
 
     /// Unwatched, position started against `duration_seconds` (see
-    /// `PlaybackPosition::is_started`) and last played within the past 7
+    /// `PlaybackPosition::is_started`) and last played within the past 5
     /// days of `now`: worth offering to continue watching.
     pub fn is_continuable(&self, duration_seconds: Option<i64>, now: DateTime<Utc>) -> bool {
         !self.is_watched()
@@ -190,6 +190,14 @@ mod tests {
     #[test]
     fn it_should_not_abandon_a_video_of_unknown_duration() {
         assert!(!played(10, 4).is_abandoned(None, now()));
+    }
+
+    #[test]
+    fn it_should_continue_only_within_5_days() {
+        assert_eq!(
+            [5, 6].map(|days_ago| played(600, days_ago).is_continuable(None, now())),
+            [true, false]
+        );
     }
 
     fn now() -> DateTime<Utc> {
