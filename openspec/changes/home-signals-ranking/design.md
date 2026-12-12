@@ -9,6 +9,7 @@
 - New types: `WatchedVia`, `HomeVisit`, `HomeVisitId`, `HomeRow`, `RowPosition`, `HomeSpot`, `HomeImpression`, `VideoPlay`, `NewVideoPlay`, `VideoPlayId`, `PlayOrigin`, `SourceAffinity`, `AffinityEvidence`, `VideoOutcome`, `LegacyBulkMarks`, `VideoFatigue`, `HomeSignals`, `NewForYouReason`, `NewForYouPick`, `NewForYouVideoView`; services `HomeVisitRecorder`, `VideoPlayRecorder`, `HomeSignalsReader`; ports `HomeVisitRepository`, `HomeImpressionRepository`, `VideoPlayRepository`.
 - Storage: migration `0036_home_signals.sql` (column + 3 tables). API: `POST /api/home/visits`, `POST /api/home/visits/{id}/impressions`, `POST /api/videos/{id}/plays`, `play_id` on progress, `new_for_you` on home, `home_show_new_for_you` preference. Out of scope: AI/mood rows, metrics, feedback buttons, downloads/sync/Plex.
 - Risks: thresholds are guesses tuned on scenarios, not real data; per-video metadata lookups on each home request (N queries, measured only if slow); old Plex marks are indistinguishable from playback (owner never watches in Plex).
+- Decided in verification: the Call Stack now shows the play origin worked out in `WatchView` with `watchPageOf`, and an unusable progress `play_id` ignored, matching the two decisions above.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 - Decided while building: a progress `play_id` that can name no play (zero or negative) is ignored like an unknown one, not rejected with 400, since the spec says such a play is ignored.
 - Decided while building: `WatchView` works out the play origin once for the four source pages (with `watchPageOf`), not each page calling `playOriginOf`; a video is `queue` when picked after another was autoplayed or played, so picking over the untouched default counts as the page.
@@ -557,7 +558,8 @@ export function reasonText(reason: NewForYouReason, sourceName: string): string
 // web/src/lib/playOrigin.ts
 /** Navigation state a link carries so the page it opens knows where the play came from. */
 export interface PlayOriginState { playOrigin: PlayOrigin }
-export function playOriginOf(state: unknown, page: 'channel' | 'playlist' | 'category' | 'favorites', pickedWhileSelected: boolean): PlayOrigin
+export function playOriginOf(state: unknown, page: WatchPage, pickedWhileSelected: boolean): PlayOrigin
+export function watchPageOf(pathname: string): WatchPage
 
 // web/src/hooks/useHomeVisit.ts
 /** Starts or continues a home visit once per mount; its id once answered. */
@@ -597,7 +599,7 @@ export function useWatchProgress(videoElement: HTMLVideoElement | null, video: V
   - → `201 VideoPlayResponse { id }`
 
 **Reporting progress** (`POST /api/videos/{id}/progress`, body + optional `play_id`)
-- `videos::record_video_progress(State<VideoWatchStateUpdater>, ..)`: `play_id.map(VideoPlayId::new).transpose()?`
+- `videos::record_video_progress(State<VideoWatchStateUpdater>, ..)`: `play_id.and_then(|id| VideoPlayId::new(id).ok())` (a `play_id` that can name no play is ignored)
   - `updater.update(&id, position, duration, was_watched, play)`: `copies = find_copies`; `stale = !was_watched && any copy watched`; `before = any copy watched`; apply `Video::update_watch_state` (→ `WatchState::record_playback`, marking `WatchedVia::Playback`); when `!stale` and `play` is `Some`: `video_play_recorder.record_progress(play, position, !before && watched)` → `find` (unknown → `Ok(())`), `save(&play.record_progress(..))`
   - → `200 { watched }`
 
@@ -621,7 +623,7 @@ export function useWatchProgress(videoElement: HTMLVideoElement | null, video: V
 **Web**
 - `Home` → `useHomeVisit()` (`startHomeVisit` on mount) → each section's `VideoGrid` gets `onCardSeen(video, index)` → `useCardImpression` → `recordHomeImpression(video.id, { visit_id, row, position: index, category_id })`, deduplicated per visit; `linkStateOf` → `{ playOrigin: { origin: 'home', visit_id, row, position } }`; "New for you" `reasonOf` → `reasonText(video.reason, video.source.name)`.
 - `SearchDialog` result link → state `{ playOrigin: { origin: 'search' } }`.
-- `ChannelDetail` / `PlaylistDetail` / `CategoryDetail` / `FavoritesDetail` → `playOriginOf(location.state, page, pickedWhileSelected)` → `VideoPlayer` → `useWatchProgress(element, video, origin)`: on the session's first `play` event → `startVideoPlay(video.id, origin)` → `session.playId`; every `recordVideoProgress` / `beaconVideoProgress` body carries `play_id` when known.
+- `ChannelDetail` / `PlaylistDetail` / `CategoryDetail` / `FavoritesDetail` → `WatchView` → `playOriginOf(location.state, watchPageOf(location.pathname), pickedWhileSelected)` → `VideoPlayer` → `useWatchProgress(element, video, origin)`: on the session's first `play` event → `startVideoPlay(video.id, origin)` → `session.playId`; every `recordVideoProgress` / `beaconVideoProgress` body carries `play_id` when known.
 - `PreferencesView` "Home sections" card → "New for you" switch (`home_show_new_for_you`), first.
 
 ## Test Plan
