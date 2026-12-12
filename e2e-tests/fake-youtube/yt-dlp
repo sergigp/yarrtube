@@ -38,12 +38,23 @@ function failIfBroken(video) {
   }
 }
 
+// A video gives when it was published either as a date (`publishedAt`) or as
+// how long ago (`publishedAgo`, e.g. "20h" or "3d"), as youtube-stub.js
+// resolves it.
+function publishedAt(video) {
+  if (!video.publishedAgo) {
+    return video.publishedAt
+  }
+  const hours = Number(video.publishedAgo.slice(0, -1)) * { h: 1, d: 24 }[video.publishedAgo.slice(-1)]
+  return new Date(Date.now() - hours * 3_600_000).toISOString()
+}
+
 function timestamp(video) {
-  return Math.floor(Date.parse(video.publishedAt) / 1000)
+  return Math.floor(Date.parse(publishedAt(video)) / 1000)
 }
 
 function uploadDate(video) {
-  return video.publishedAt.slice(0, 10).replaceAll('-', '')
+  return publishedAt(video).slice(0, 10).replaceAll('-', '')
 }
 
 function copySample(extension, target) {

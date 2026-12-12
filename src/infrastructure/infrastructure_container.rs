@@ -39,6 +39,12 @@ use crate::infrastructure::repositories::sqlite_episode_labels_repository::{
 use crate::infrastructure::repositories::sqlite_episode_watch_repository::{
     EpisodeWatchRepository, SqliteEpisodeWatchRepository,
 };
+use crate::infrastructure::repositories::sqlite_home_impression_repository::{
+    HomeImpressionRepository, SqliteHomeImpressionRepository,
+};
+use crate::infrastructure::repositories::sqlite_home_visit_repository::{
+    HomeVisitRepository, SqliteHomeVisitRepository,
+};
 use crate::infrastructure::repositories::sqlite_playlist_repository::{
     PlaylistRepository, SqlitePlaylistRepository,
 };
@@ -62,6 +68,9 @@ use crate::infrastructure::repositories::sqlite_video_category_verdict_repositor
 };
 use crate::infrastructure::repositories::sqlite_video_metadata_repository::{
     SqliteVideoMetadataRepository, VideoMetadataRepository,
+};
+use crate::infrastructure::repositories::sqlite_video_play_repository::{
+    SqliteVideoPlayRepository, VideoPlayRepository,
 };
 use crate::infrastructure::repositories::sqlite_video_repository::{
     SqliteVideoRepository, VideoRepository,
@@ -146,6 +155,9 @@ pub struct InfrastructureContainer {
     pub video_summary_repository: Arc<dyn VideoSummaryRepository>,
     pub discarded_video_repository: Arc<dyn DiscardedVideoRepository>,
     pub episode_labels_repository: Arc<dyn EpisodeLabelsRepository>,
+    pub home_visit_repository: Arc<dyn HomeVisitRepository>,
+    pub home_impression_repository: Arc<dyn HomeImpressionRepository>,
+    pub video_play_repository: Arc<dyn VideoPlayRepository>,
     pub episode_watch_repository: Arc<dyn EpisodeWatchRepository>,
     pub plex_sync_run_repository: Arc<dyn PlexSyncRunRepository>,
     pub category_playlist_repository: Arc<dyn CategoryPlaylistRepository>,
@@ -212,6 +224,9 @@ impl InfrastructureContainer {
             video_summary_repository: Arc::new(SqliteVideoSummaryRepository::new(db.clone())),
             discarded_video_repository: Arc::new(SqliteDiscardedVideoRepository::new(db.clone())),
             episode_labels_repository: Arc::new(SqliteEpisodeLabelsRepository::new(db.clone())),
+            home_visit_repository: Arc::new(SqliteHomeVisitRepository::new(db.clone())),
+            home_impression_repository: Arc::new(SqliteHomeImpressionRepository::new(db.clone())),
+            video_play_repository: Arc::new(SqliteVideoPlayRepository::new(db.clone())),
             episode_watch_repository: Arc::new(SqliteEpisodeWatchRepository::new(db.clone())),
             plex_sync_run_repository: Arc::new(SqlitePlexSyncRunRepository::new(db.clone())),
             category_playlist_repository: Arc::new(SqliteCategoryPlaylistRepository::new(

@@ -19,6 +19,7 @@ describe('MarkWatchedButton', () => {
       'POST /api/videos/abc/watched': markWatched,
       'GET /api/channels': channels,
       'GET /api/videos/home': {
+        new_for_you: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],

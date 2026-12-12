@@ -7,6 +7,9 @@ import { queryKeys } from '@/api/queries'
 import { formatDateTime } from '@/lib/formatDateTime'
 import {
   aCategoryList,
+  aChannel,
+  aNewForYouVideo,
+  aVideo,
   aPreferences,
   aVersion,
   mockApi,
@@ -33,7 +36,74 @@ function renderShell({
   return renderWithProviders(<AppShell />, { route })
 }
 
+/** The app on a home whose first "New for you" card is a video of channel "chan". */
+function renderLibrary() {
+  const channel = aChannel({ id: 'chan' })
+  const card = aNewForYouVideo({
+    id: 'v1',
+    title: 'Rook Endgames',
+    source: { kind: 'channel', id: 'chan', name: 'Chan', path: 'chan', avatar_filename: null },
+  })
+  const fetchMock = mockApi({
+    'GET /api/channels': [channel],
+    'GET /api/playlists': [],
+    'GET /api/categories': aCategoryList(),
+    'GET /api/tasks': pendingForever(),
+    'GET /api/version': pendingForever(),
+    'GET /api/preferences': aPreferences({ categories_enabled: false }),
+    [`GET ${ANNOUNCEMENTS_URL}`]: [],
+    'GET /api/videos/home': {
+      new_for_you: [card],
+      continue_watching: [],
+      categories: [],
+      quick_watches: [],
+      latest: [],
+    },
+    'GET /api/videos/search?q=rook': { videos: [card] },
+    'GET /api/channels/chan/videos': [aVideo({ id: 'v1', title: 'Rook Endgames' })],
+    'POST /api/home/visits': { id: 1, started_at: '2026-01-01T00:00:00Z' },
+    'POST /api/videos/v1/plays': { id: 1 },
+  })
+  renderWithProviders(<AppShell />)
+  return fetchMock
+}
+
+/** Plays the selected video and expects one play recorded as `origin`. */
+async function expectPlay(fetchMock: ReturnType<typeof mockApi>, origin: object) {
+  await waitFor(() => {
+    document.querySelector('video')?.dispatchEvent(new Event('play'))
+    const bodies = fetchMock.mock.calls
+      .filter(([url]) => url === '/api/videos/v1/plays')
+      .map(([, init]) => JSON.parse((init as RequestInit).body as string))
+    expect(bodies).toEqual([origin])
+  })
+}
+
 describe('AppShell', () => {
+  it('records a play from the home card it was opened from', async () => {
+    const fetchMock = renderLibrary()
+    const user = userEvent.setup()
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith('/api/home/visits', expect.anything()),
+    )
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+    await user.click(await screen.findByRole('link', { name: 'Rook Endgames' }))
+
+    await expectPlay(fetchMock, { origin: 'home', visit_id: 1, row: 'new_for_you', position: 0 })
+  })
+
+  it('records a play from search', async () => {
+    const fetchMock = renderLibrary()
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: /search/i }))
+    await user.type(screen.getByRole('combobox', { name: 'Search' }), 'rook')
+    await user.click(await screen.findByRole('option', { name: /Rook Endgames/ }))
+
+    await expectPlay(fetchMock, { origin: 'search' })
+  })
+
   it('shows the general settings at /preferences', async () => {
     renderShell({ route: '/preferences' })
 

@@ -1,7 +1,10 @@
+import type { ComponentProps } from 'react'
 import { Play } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { videoMediaUrl, avatarMediaUrl } from '@/api/client'
 import type { HomeVideo } from '@/api/types'
+import { useCardImpression } from '@/hooks/useCardImpression'
+import type { PlayOriginState } from '@/lib/playOrigin'
 import { formatAge } from '@/lib/relativeAge'
 import { videoPathInSource } from '@/lib/videoPath'
 import {
@@ -33,6 +36,12 @@ interface VideoGridProps {
   labelOf?: (video: HomeVideo) => string | null
   /** Whether a card's video is kept by its source, which badges it "Kept". */
   keptOf?: (video: HomeVideo) => boolean
+  /** The line explaining why a card is there, below its meta line. */
+  reasonOf?: (video: HomeVideo) => string | null
+  /** Called once a card has been seen. */
+  onCardSeen?: (video: HomeVideo, index: number) => void
+  /** Navigation state the card's video link carries. */
+  linkStateOf?: (video: HomeVideo, index: number) => PlayOriginState | undefined
 }
 
 /** Home-style video cards, each linking to its video in its source. */
@@ -43,6 +52,9 @@ export function VideoGrid({
   videoPathOf,
   labelOf,
   keptOf,
+  reasonOf,
+  onCardSeen,
+  linkStateOf,
 }: VideoGridProps) {
   if (videos.length === 0) {
     return <p className="text-sm text-muted-foreground">No videos synced yet.</p>
@@ -58,8 +70,10 @@ export function VideoGrid({
             : playlistPath(video.source.id)
         const age = formatAge(video.published_at)
         const kept = keptOf?.(video) ?? false
+        const reason = reasonOf?.(video)
         return (
-          <li
+          <CardItem
+            onSeen={onCardSeen && (() => onCardSeen(video, index))}
             key={`${video.source.kind}:${video.source.id}:${video.id}`}
             // Frameless. The title's link is stretched over the whole card, so a
             // click anywhere opens the video; the source link, the quick action
@@ -101,6 +115,7 @@ export function VideoGrid({
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <Link
                     to={videoPath}
+                    state={linkStateOf?.(video, index)}
                     className={cn(
                       "line-clamp-2 text-sm leading-snug font-semibold wrap-anywhere no-underline after:absolute after:inset-0 after:content-[''] sm:text-[0.9375rem]",
                       video.watched ? 'text-muted-foreground' : 'text-foreground',
@@ -141,6 +156,7 @@ export function VideoGrid({
                       </span>
                     )}
                   </p>
+                  {reason && <p className="text-xs text-muted-foreground/80">{reason}</p>}
                   {chips && <CategoryChips categoryIds={video.category_ids} chips={chips} />}
                 </div>
                 <VideoActionsMenu
@@ -166,11 +182,17 @@ export function VideoGrid({
                 />
               </div>
             </div>
-          </li>
+          </CardItem>
         )
       })}
     </ul>
   )
+}
+
+/** A card's list item, reporting once it has been seen. */
+function CardItem({ onSeen, ...props }: ComponentProps<'li'> & { onSeen?: () => void }) {
+  const ref = useCardImpression(onSeen)
+  return <li ref={ref} {...props} />
 }
 
 /** A play icon over the thumbnail while the card is hovered, under a dimming scrim. */

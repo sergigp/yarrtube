@@ -15,6 +15,8 @@
     ·
     <a href="doc/PLEX.md">Plex</a>
     ·
+    <a href="doc/HOME.md">Home</a>
+    ·
     <a href="doc/CATEGORIES.md">Categories</a>
     ·
     <a href="doc/AI.md">AI</a>
@@ -47,6 +49,7 @@ Yarrtube is designed to run on your NAS via Docker alongside the rest of your me
 **Watch**
 
 - Watch everything from the browser, on desktop and mobile, in light or dark mode.
+- A home page that puts new videos from the sources you keep up with first, and says why. See [Home](doc/HOME.md).
 - Pick up where you left off: Continue watching, "Play next" and an "Up next" queue.
 - Group channels and playlists into categories ("Science", "Kids", ...) and watch each one as a single feed. See [Categories](doc/CATEGORIES.md).
 

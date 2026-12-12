@@ -13,6 +13,7 @@ import {
 import type { HomeVideo } from '@/api/types'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import type { PlayOriginState } from '@/lib/playOrigin'
 import { searchByName } from '@/lib/search'
 import { videoPathInSource } from '@/lib/videoPath'
 import { cn } from '@/lib/utils'
@@ -27,6 +28,8 @@ interface Result {
   key: string
   path: string
   content: ReactNode
+  /** Navigation state the result's page opens with. */
+  state?: PlayOriginState
 }
 
 interface SearchDialogProps {
@@ -150,7 +153,7 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
       return
     }
     onClose()
-    navigate(result.path)
+    navigate(result.path, { state: result.state })
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -244,6 +247,7 @@ function videoResult(video: HomeVideo): Result {
   return {
     key: `video:${video.source.kind}:${video.source.id}:${video.id}`,
     path: videoPathInSource(video),
+    state: { playOrigin: { origin: 'search' } },
     content: (
       <>
         <Thumbnail

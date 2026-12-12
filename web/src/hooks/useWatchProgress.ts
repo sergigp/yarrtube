@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { beaconVideoProgress, recordVideoProgress } from '@/api/client'
+import { beaconVideoProgress, recordVideoProgress, startVideoPlay } from '@/api/client'
 import { queryKeys } from '@/api/queries'
-import type { Video, VideoProgress } from '@/api/types'
+import type { PlayOrigin, Video, VideoProgress } from '@/api/types'
 
 const REPORT_INTERVAL_MS = 15000
 
@@ -19,7 +19,9 @@ const REPORT_INTERVAL_MS = 15000
  * so unwatched badges follow a video crossing the watched threshold without
  * refetching on every report.
  * Playback is tracked in sessions: one begins when a video attaches, and
- * every report states whether the video was watched then. A report that
+ * every report states whether the video was watched then. A session that
+ * never played reports nothing, so selecting a video (or resuming one at its
+ * saved position) and leaving without pressing play doesn't count as a play. A report that
  * changes the watched state (playback crossing the watched threshold, or a
  * rewatch resetting it) carries the session on under the new state. When
  * `video`'s watched state changes under a session otherwise (e.g. it was
@@ -28,9 +30,14 @@ const REPORT_INTERVAL_MS = 15000
  * never reported. A change seen while a report is pending waits for its
  * answer, since the list may show the report's own change first.
  */
-export function useWatchProgress(videoElement: HTMLVideoElement | null, video: Video | null): void {
+export function useWatchProgress(
+  videoElement: HTMLVideoElement | null,
+  video: Video | null,
+  origin: PlayOrigin | null,
+): void {
   const queryClient = useQueryClient()
   const latestVideo = useRef(video)
+  const latestOrigin = useRef(origin)
   const sessionRef = useRef<PlaybackSession | null>(null)
   const videoId = video?.id ?? null
   const watched = Boolean(video?.watched)
@@ -38,6 +45,7 @@ export function useWatchProgress(videoElement: HTMLVideoElement | null, video: V
 
   useEffect(() => {
     latestVideo.current = video
+    latestOrigin.current = origin
   })
 
   useEffect(() => {
@@ -55,6 +63,9 @@ export function useWatchProgress(videoElement: HTMLVideoElement | null, video: V
       progress: null,
       lastReportedPosition: null,
       pendingReport: null,
+      played: false,
+      playRecorded: false,
+      playId: undefined,
     }
     sessionRef.current = session
     let lastReportAt = Date.now()
@@ -70,9 +81,33 @@ export function useWatchProgress(videoElement: HTMLVideoElement | null, video: V
       }
     }
 
+    const onPlay = () => {
+      session.played = true
+      recordPlay()
+    }
+
+    const recordPlay = () => {
+      const from = latestOrigin.current
+      if (session.playRecorded || !from) {
+        return
+      }
+      session.playRecorded = true
+      startVideoPlay(videoId, from)
+        .then(({ id }) => {
+          session.playId = id
+        })
+        // Playback goes on; its progress just belongs to no play.
+        .catch(() => {})
+    }
+
     const report = ({ beacon = false } = {}) => {
-      const { progress } = session
-      if (!progress || progress.position_seconds === session.lastReportedPosition) {
+      const { progress: held, playId } = session
+      const progress = held && playId !== undefined ? { ...held, play_id: playId } : held
+      if (
+        !session.played ||
+        !progress ||
+        progress.position_seconds === session.lastReportedPosition
+      ) {
         return
       }
       session.lastReportedPosition = progress.position_seconds
@@ -127,6 +162,11 @@ export function useWatchProgress(videoElement: HTMLVideoElement | null, video: V
     if (element.readyState >= HTMLMediaElement.HAVE_METADATA) {
       resume()
     }
+    // Autoplay may have started before this attached.
+    if (!element.paused) {
+      onPlay()
+    }
+    element.addEventListener('play', onPlay)
     element.addEventListener('loadedmetadata', resume)
     element.addEventListener('timeupdate', onTimeUpdate)
     element.addEventListener('pause', onStop)
@@ -134,6 +174,7 @@ export function useWatchProgress(videoElement: HTMLVideoElement | null, video: V
     window.addEventListener('pagehide', onPageHide)
 
     return () => {
+      element.removeEventListener('play', onPlay)
       element.removeEventListener('loadedmetadata', resume)
       element.removeEventListener('timeupdate', onTimeUpdate)
       element.removeEventListener('pause', onStop)
@@ -176,7 +217,8 @@ export function useWatchProgress(videoElement: HTMLVideoElement | null, video: V
  * What a playback session tracks: whether the video was `watched` when it
  * began or since its own reports changed that (sent with every report), the
  * watched state last known from a report, the position held for the next
- * report, the last one reported and the report still awaiting its answer.
+ * report, the last one reported, the report still awaiting its answer and
+ * whether playback has started.
  */
 interface PlaybackSession {
   watched: boolean
@@ -184,6 +226,9 @@ interface PlaybackSession {
   progress: VideoProgress | null
   lastReportedPosition: number | null
   pendingReport: Promise<void> | null
+  played: boolean
+  playRecorded: boolean
+  playId: number | undefined
 }
 
 function seekTo(element: HTMLVideoElement, seconds: number): void {

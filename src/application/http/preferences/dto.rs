@@ -15,6 +15,8 @@ pub struct UpdatePreferencesRequest {
     #[serde(default)]
     pub home_show_latest: Option<bool>,
     #[serde(default)]
+    pub home_show_new_for_you: Option<bool>,
+    #[serde(default)]
     pub theme: Option<String>,
     #[serde(default)]
     pub ai_enabled: Option<bool>,
@@ -71,6 +73,7 @@ pub struct PreferencesResponse {
     pub home_show_categories: bool,
     pub home_show_quick_watches: bool,
     pub home_show_latest: bool,
+    pub home_show_new_for_you: bool,
     pub theme: String,
     pub ai_enabled: bool,
     pub ollama_url: Option<String>,
@@ -112,6 +115,7 @@ impl From<ResolvedPreferences> for PreferencesResponse {
             home_show_categories: preferences.home_show_categories,
             home_show_quick_watches: preferences.home_show_quick_watches,
             home_show_latest: preferences.home_show_latest,
+            home_show_new_for_you: preferences.home_show_new_for_you,
             theme: preferences.theme.as_str().to_string(),
             ai_enabled: preferences.ai_enabled,
             ollama_url: preferences.ollama_url.as_ref().map(|url| url.to_string()),

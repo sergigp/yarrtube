@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { ChannelDetail } from './ChannelDetail'
@@ -39,7 +39,73 @@ function sentBodies(fetchMock: ReturnType<typeof mockApi>, method: string, path:
     .map(([, init]) => JSON.parse(((init as RequestInit).body as string | undefined) ?? 'null'))
 }
 
+/** The channel page of two videos, accepting plays and progress. */
+function renderPlayback() {
+  return renderChannel(
+    {
+      'GET /api/channels': [aChannel({ id: 'chan' })],
+      'GET /api/channels/chan/videos': [
+        aVideo({ id: 'first', title: 'First Video' }),
+        aVideo({ id: 'second', title: 'Second Video' }),
+      ],
+      'POST /api/videos/first/plays': { id: 1 },
+      'POST /api/videos/second/plays': { id: 2 },
+      'POST /api/videos/first/progress': { watched: false },
+      'POST /api/videos/second/progress': { watched: false },
+    },
+    '/channels/chan',
+  )
+}
+
+/** Starts playing whatever the player holds. */
+async function startPlayback(): Promise<HTMLVideoElement> {
+  const video = await waitFor(() => {
+    const element = document.querySelector('video')
+    expect(element).not.toBeNull()
+    return element as HTMLVideoElement
+  })
+  act(() => {
+    video.dispatchEvent(new Event('play'))
+  })
+  return video
+}
+
 describe('ChannelDetail', () => {
+  it('records a play from the channel page when playback starts', async () => {
+    const { fetchMock } = renderPlayback()
+
+    await startPlayback()
+
+    expect(sentBodies(fetchMock, 'POST', '/api/videos/first/plays')).toEqual([{ origin: 'channel' }])
+  })
+
+  it('records a play from the queue when another video is picked', async () => {
+    const { fetchMock } = renderPlayback()
+    const user = userEvent.setup()
+    await startPlayback()
+
+    await user.click(screen.getByRole('button', { name: /^(?!Actions for).*Second Video/ }))
+    await startPlayback()
+
+    await waitFor(() =>
+      expect(sentBodies(fetchMock, 'POST', '/api/videos/second/plays')).toEqual([
+        { origin: 'queue' },
+      ]),
+    )
+  })
+
+  it('records one play across pause and resume', async () => {
+    const { fetchMock } = renderPlayback()
+
+    const video = await startPlayback()
+    act(() => {
+      video.dispatchEvent(new Event('pause'))
+      video.dispatchEvent(new Event('play'))
+    })
+
+    expect(sentBodies(fetchMock, 'POST', '/api/videos/first/plays')).toHaveLength(1)
+  })
+
   it('shows the channel header with a video summary', async () => {
     const channel = aChannel({ id: 'chan', name: 'The Channel', unwatched_count: 1 })
     renderChannel(

@@ -2,18 +2,24 @@
 
 use crate::domain::category::{Category, CategoryColor, CategoryName};
 use crate::domain::services::{
-    CategorizationResetter, VideoCategoryAssigner, VideoCategoryEditor, VideoOwnerFinder,
+    CategorizationResetter, HomeSignalsReader, VideoCategoryAssigner, VideoCategoryEditor,
+    VideoOwnerFinder, VideoPlayRecorder,
 };
 use crate::domain::video::Video;
 use crate::domain::video_category::{Verdict, VerdictAuthor, VideoCategoryVerdict};
 use crate::infrastructure::repositories::sqlite_category_repository::SqliteCategoryRepository;
 use crate::infrastructure::repositories::sqlite_channel_repository::SqliteChannelRepository;
 use crate::infrastructure::repositories::sqlite_channel_video_repository::SqliteChannelVideoRepository;
+use crate::infrastructure::repositories::sqlite_discarded_video_repository::SqliteDiscardedVideoRepository;
+use crate::infrastructure::repositories::sqlite_home_impression_repository::SqliteHomeImpressionRepository;
+use crate::infrastructure::repositories::sqlite_home_visit_repository::SqliteHomeVisitRepository;
 use crate::infrastructure::repositories::sqlite_playlist_repository::SqlitePlaylistRepository;
 use crate::infrastructure::repositories::sqlite_playlist_video_repository::SqlitePlaylistVideoRepository;
 use crate::infrastructure::repositories::sqlite_task_repository::SqliteTaskRepository;
 use crate::infrastructure::repositories::sqlite_video_categories_repository::SqliteVideoCategoriesRepository;
 use crate::infrastructure::repositories::sqlite_video_category_verdict_repository::SqliteVideoCategoryVerdictRepository;
+use crate::infrastructure::repositories::sqlite_video_metadata_repository::SqliteVideoMetadataRepository;
+use crate::infrastructure::repositories::sqlite_video_play_repository::SqliteVideoPlayRepository;
 use crate::infrastructure::repositories::sqlite_video_repository::SqliteVideoRepository;
 use crate::infrastructure::shared::category_lock::CategoryLock;
 use crate::infrastructure::shared::domain_events::event_publisher::SqliteEventPublisher;
@@ -21,6 +27,25 @@ use crate::infrastructure::shared::sqlite_connection::Database;
 use crate::infrastructure::shared::system_clock::FixedClock;
 use chrono::{DateTime, Utc};
 use std::sync::Arc;
+
+pub fn home_signals_reader(database: Database, now: DateTime<Utc>) -> HomeSignalsReader {
+    HomeSignalsReader::new(
+        Arc::new(SqliteVideoMetadataRepository::new(database.clone())),
+        Arc::new(SqliteDiscardedVideoRepository::new(database.clone())),
+        Arc::new(SqliteHomeImpressionRepository::new(database.clone())),
+        Arc::new(SqliteHomeVisitRepository::new(database)),
+        Arc::new(FixedClock(now)),
+    )
+}
+
+pub fn video_play_recorder(database: Database, now: DateTime<Utc>) -> VideoPlayRecorder {
+    VideoPlayRecorder::new(
+        Arc::new(SqliteVideoPlayRepository::new(database.clone())),
+        Arc::new(SqliteHomeVisitRepository::new(database.clone())),
+        Arc::new(SqliteVideoRepository::new(database)),
+        Arc::new(FixedClock(now)),
+    )
+}
 
 pub fn video_category_editor(database: Database) -> VideoCategoryEditor {
     let clock = Arc::new(FixedClock(fixed_timestamp()));

@@ -3,12 +3,14 @@ use crate::domain::category::CategoryId;
 use crate::domain::channel::ChannelHandle;
 use crate::domain::playlist::PlaylistId;
 use crate::domain::services::{
-    CategoryVideoCollector, CategoryVideoCollectorApi, VideoUpdater, VideoUpdaterApi,
+    CategoryVideoCollector, CategoryVideoCollectorApi, VideoPlayRecorder, VideoPlayRecorderApi,
+    VideoUpdater, VideoUpdaterApi,
 };
 use crate::domain::video::{
     PlaybackPosition, UpdateWatchStateError, Video, VideoDuration, VideoId, WatchProgress,
-    YoutubeVideoId,
+    WatchedVia, YoutubeVideoId,
 };
+use crate::domain::video_play::VideoPlayId;
 use crate::infrastructure::repositories::sqlite_category_repository::CategoryRepository;
 use crate::infrastructure::repositories::sqlite_channel_repository::ChannelRepository;
 use crate::infrastructure::repositories::sqlite_channel_video_repository::ChannelVideoRepository;
@@ -34,6 +36,7 @@ pub struct VideoWatchStateUpdater {
     category_repository: Arc<dyn CategoryRepository>,
     category_video_collector: CategoryVideoCollector,
     video_updater: VideoUpdater,
+    video_play_recorder: VideoPlayRecorder,
 }
 
 impl VideoWatchStateUpdater {
@@ -47,6 +50,7 @@ impl VideoWatchStateUpdater {
         clock: Arc<dyn Clock>,
         category_repository: Arc<dyn CategoryRepository>,
         category_video_collector: CategoryVideoCollector,
+        video_play_recorder: VideoPlayRecorder,
     ) -> Self {
         Self {
             video_updater: VideoUpdater::new(video_repository.clone()),
@@ -58,6 +62,7 @@ impl VideoWatchStateUpdater {
             clock,
             category_repository,
             category_video_collector,
+            video_play_recorder,
         }
     }
 }
@@ -72,6 +77,7 @@ pub trait VideoWatchStateUpdaterApi: Send + Sync {
         position: PlaybackPosition,
         reported_duration: Option<VideoDuration>,
         was_watched: bool,
+        play: Option<VideoPlayId>,
     ) -> Result<bool, UpdateWatchStateError>;
     /// Marks the stored video `id` and every other unwatched copy of its
     /// YouTube video watched, if any copy is `Downloaded`. An already watched
@@ -104,24 +110,16 @@ impl VideoWatchStateUpdaterApi for VideoWatchStateUpdater {
         position: PlaybackPosition,
         reported_duration: Option<VideoDuration>,
         was_watched: bool,
+        play: Option<VideoPlayId>,
     ) -> Result<bool, UpdateWatchStateError> {
         let copies = self.find_copies(id)?;
-        let now = self.clock.now();
-        copies
-            .iter()
-            .try_fold(false, |watched, copy| {
-                self.video_updater
-                    .update(&copy.id, |video| {
-                        Some(video.update_watch_state(
-                            position,
-                            reported_duration,
-                            was_watched,
-                            now,
-                        ))
-                    })
-                    .map(|stored| watched || stored.is_some_and(|video| video.watch.is_watched()))
-            })
-            .map_err(UpdateWatchStateError::Repository)
+        let watched_before = copies.iter().any(|copy| copy.watch.is_watched());
+        let watched = self.apply_report(&copies, position, reported_duration, was_watched)?;
+        let stale = !was_watched && watched_before;
+        if let Some(play) = play.filter(|_| !stale) {
+            self.record_play_progress(play, position, !watched_before && watched)?;
+        }
+        Ok(watched)
     }
 
     fn mark_video_watched(&self, id: &VideoId) -> Result<(), UpdateWatchStateError> {
@@ -132,7 +130,8 @@ impl VideoWatchStateUpdaterApi for VideoWatchStateUpdater {
             .try_for_each(|copy| {
                 self.video_updater
                     .update(&copy.id, |video| {
-                        (!video.watch.is_watched()).then(|| video.mark_watched(now))
+                        (!video.watch.is_watched())
+                            .then(|| video.mark_watched(now, WatchedVia::Manual))
                     })
                     .map(|_| ())
             })
@@ -186,6 +185,43 @@ impl VideoWatchStateUpdaterApi for VideoWatchStateUpdater {
 }
 
 impl VideoWatchStateUpdater {
+    /// Applies the report to every copy; whether any is then watched.
+    fn apply_report(
+        &self,
+        copies: &[Video],
+        position: PlaybackPosition,
+        reported_duration: Option<VideoDuration>,
+        was_watched: bool,
+    ) -> Result<bool, UpdateWatchStateError> {
+        let now = self.clock.now();
+        copies
+            .iter()
+            .try_fold(false, |watched, copy| {
+                self.video_updater
+                    .update(&copy.id, |video| {
+                        Some(video.update_watch_state(
+                            position,
+                            reported_duration,
+                            was_watched,
+                            now,
+                        ))
+                    })
+                    .map(|stored| watched || stored.is_some_and(|video| video.watch.is_watched()))
+            })
+            .map_err(UpdateWatchStateError::Repository)
+    }
+
+    fn record_play_progress(
+        &self,
+        play: VideoPlayId,
+        position: PlaybackPosition,
+        became_watched: bool,
+    ) -> Result<(), UpdateWatchStateError> {
+        self.video_play_recorder
+            .record_progress(play, position, became_watched)
+            .map_err(|e| UpdateWatchStateError::Repository(e.into()))
+    }
+
     fn ensure_channel_exists(
         &self,
         channel_id: &ChannelHandle,
@@ -283,7 +319,9 @@ impl VideoWatchStateUpdater {
             .iter()
             .try_for_each(|copy| {
                 self.video_updater
-                    .update(&copy.id, |video| Some(video.mark_watched(now)))
+                    .update(&copy.id, |video| {
+                        Some(video.mark_watched(now, WatchedVia::Bulk))
+                    })
                     .map(|_| ())
             })
             .map_err(UpdateWatchStateError::Repository)

@@ -2,10 +2,15 @@ use crate::domain::category::{Category, CategoryId};
 use crate::domain::channel::ChannelHandle;
 use crate::domain::playlist::PlaylistId;
 use crate::domain::preferences::Preferences;
-use crate::domain::services::{CategoryVideoCollector, CategoryVideoCollectorApi};
+use crate::domain::recommendation::home_ranking::ranked;
+use crate::domain::recommendation::{HomeSignals, NewForYouReason, new_for_you};
+use crate::domain::services::{
+    CategoryVideoCollector, CategoryVideoCollectorApi, HomeSignalsReader, HomeSignalsReaderApi,
+};
 use crate::domain::video::{
     CategoryVideoView, HomeCategorySection, HomeLimits, HomeVideoView, HomeVideos, ListVideosError,
-    SourcedVideo, Video, VideoSearchText, VideoSource, VideoView, YoutubeVideoId,
+    NewForYouVideoView, SourcedVideo, Video, VideoSearchText, VideoSource, VideoView,
+    YoutubeVideoId,
 };
 use crate::infrastructure::repositories::sqlite_category_repository::CategoryRepository;
 use crate::infrastructure::repositories::sqlite_channel_repository::ChannelRepository;
@@ -35,6 +40,7 @@ pub struct VideoSearcher {
     category_video_collector: CategoryVideoCollector,
     preferences_repository: Arc<dyn PreferencesRepository>,
     video_summary_repository: Arc<dyn VideoSummaryRepository>,
+    home_signals_reader: HomeSignalsReader,
 }
 
 impl VideoSearcher {
@@ -51,6 +57,7 @@ impl VideoSearcher {
         category_video_collector: CategoryVideoCollector,
         preferences_repository: Arc<dyn PreferencesRepository>,
         video_summary_repository: Arc<dyn VideoSummaryRepository>,
+        home_signals_reader: HomeSignalsReader,
     ) -> Self {
         Self {
             playlist_repository,
@@ -64,6 +71,7 @@ impl VideoSearcher {
             category_video_collector,
             preferences_repository,
             video_summary_repository,
+            home_signals_reader,
         }
     }
 }
@@ -173,22 +181,49 @@ impl VideoSearcherApi for VideoSearcher {
     fn list_home(&self, limits: HomeLimits) -> Result<HomeVideos, ListVideosError> {
         let limits = limits.following(&self.find_preferences()?);
         let videos = self.downloaded_across_sources()?;
-        let continue_watching =
-            Self::continue_watching_in(&videos, self.clock.now(), limits.continue_watching);
-        let not_continue_watching = Self::not_shown_in(&videos, &continue_watching);
+        let signals = self
+            .home_signals_reader
+            .read(&videos)
+            .map_err(ListVideosError::Repository)?;
+        let now = self.clock.now();
+        let (picked, reasons): (Vec<SourcedVideo>, Vec<NewForYouReason>) =
+            new_for_you(&videos, &signals, now, limits.new_for_you)
+                .into_iter()
+                .map(|pick| (pick.video, pick.reason))
+                .unzip();
+        let not_new_for_you = Self::not_shown_in(&videos, &picked);
+        let continue_watching = Self::continue_watching_in(
+            &Self::not_held_back(&not_new_for_you, &signals, now),
+            now,
+            limits.continue_watching,
+        );
+        let not_continue_watching = Self::not_shown_in(&not_new_for_you, &continue_watching);
         let categories = self.list_categories()?;
         let by_video = self
             .category_ids_by_video(&categories)
             .map_err(ListVideosError::Repository)?;
+        let rankable = Self::not_held_back(&not_continue_watching, &signals, now);
         let category_sections =
-            Self::category_sections_in(&not_continue_watching, &categories, &by_video, limits);
+            Self::category_sections_in(&rankable, &categories, &by_video, limits, |pending| {
+                ranked(pending, &signals, now)
+            });
         let not_in_categories = Self::not_in_sections(&not_continue_watching, &category_sections);
-        let quick_watches = Self::quick_watches_in(&not_in_categories, limits.quick_watches);
+        let mut quick_watches = ranked(
+            Self::quick_watches_in(&Self::not_held_back(&not_in_categories, &signals, now)),
+            &signals,
+            now,
+        );
+        quick_watches.truncate(limits.quick_watches);
         let latest = Self::latest_in(
             Self::not_shown_in(&not_in_categories, &quick_watches),
             limits.latest,
         );
         Ok(HomeVideos {
+            new_for_you: Self::with_categories(self.views(picked)?, &by_video)
+                .into_iter()
+                .zip(reasons)
+                .map(|(video, reason)| NewForYouVideoView { video, reason })
+                .collect(),
             continue_watching: Self::with_categories(self.views(continue_watching)?, &by_video),
             categories: self.category_section_views(category_sections, &by_video)?,
             quick_watches: Self::with_categories(self.views(quick_watches)?, &by_video),
@@ -393,12 +428,13 @@ impl VideoSearcher {
         categories: &[Category],
         by_video: &HashMap<YoutubeVideoId, Vec<CategoryId>>,
         limits: HomeLimits,
+        order: impl Fn(Vec<SourcedVideo>) -> Vec<SourcedVideo>,
     ) -> Vec<(Category, Vec<SourcedVideo>)> {
         Self::ranked_by_pending(videos, categories, by_video)
             .into_iter()
             .scan(videos.to_vec(), |remaining, category| {
                 let pending: Vec<SourcedVideo> =
-                    Self::pending_in(remaining, &category.id, by_video)
+                    order(Self::pending_in(remaining, &category.id, by_video))
                         .into_iter()
                         .take(limits.category_videos)
                         .collect();
@@ -513,14 +549,27 @@ impl VideoSearcher {
         )
     }
 
-    /// Quick watches of `videos` (see `Video::is_quick_watch`), newest sync
-    /// first, once per YouTube video, up to `limit`.
-    fn quick_watches_in(videos: &[SourcedVideo], limit: usize) -> Vec<SourcedVideo> {
+    /// `videos` without the ones `signals` holds back.
+    fn not_held_back(
+        videos: &[SourcedVideo],
+        signals: &HomeSignals,
+        now: DateTime<Utc>,
+    ) -> Vec<SourcedVideo> {
+        videos
+            .iter()
+            .filter(|sourced| !signals.is_held_back(&sourced.video, now))
+            .cloned()
+            .collect()
+    }
+
+    /// Quick watches of `videos` (see `Video::is_quick_watch`), once per
+    /// YouTube video.
+    fn quick_watches_in(videos: &[SourcedVideo]) -> Vec<SourcedVideo> {
         Self::pick_once(
             videos,
             Video::is_quick_watch,
             |video| video.created_at,
-            limit,
+            usize::MAX,
         )
     }
 

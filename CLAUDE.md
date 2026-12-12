@@ -13,7 +13,8 @@ show folder after each download.
 
 Docs: `doc/INSTALLATION.md` (Docker, Compose, every environment variable),
 `doc/DEVELOPMENT.md` (building from source, running the tests), `doc/PLEX.md` (Plex TV Shows
-library, scan trigger, subtitles), `doc/CATEGORIES.md` (categories in the
+library, scan trigger, subtitles), `doc/HOME.md` (home sections and how videos
+are ranked), `doc/CATEGORIES.md` (categories in the
 web UI and as Plex smart playlists), `doc/AI.md` (AI summaries and
 categorization), `doc/ARCHITECTURE.md`. Every merge to `main` that
 passes CI publishes the multi-arch image to `ghcr.io` as `:edge` +

@@ -2,7 +2,7 @@ use crate::domain::shared::Quality;
 use crate::domain::video::{
     ChannelEpisodeNumber, Chapters, Download, DownloadedFile, DownloadedQuality, EpisodeNumber,
     PlaybackPosition, RetryAttempts, StaleVideo, StepState, StepStatus, Subtitles, Thumbnail,
-    Video, VideoChapter, VideoStatus, WatchState,
+    Video, VideoChapter, VideoStatus, WatchState, WatchedVia,
 };
 use crate::domain::video::{VideoId, YoutubeVideoId};
 use crate::infrastructure::shared::sqlite_connection::Database;
@@ -11,7 +11,7 @@ use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 use std::collections::HashMap;
 
-const VIDEO_COLUMNS: &str = "id, youtube_id, title, status, quality, filename, thumbnail_filename, duration_seconds, created_at, updated_at, watched_at, playback_position_seconds, synced_at, last_errored_at, last_played_at, season, episode, subtitles_status, subtitle_filename, subtitles_last_checked_at, subtitles_failed_attempts, chapters, chapters_last_checked_at, chapters_failed_attempts, chapters_status, downloaded_height, quality_last_checked_at, quality_failed_attempts, quality_status, summary_status, version, download_failed_attempts, download_failure, thumbnail_status, thumbnail_failed_attempts, thumbnail_last_failed_at, summary_failed_attempts, summary_last_failed_at, categorization_status, categorization_failed_attempts, categorization_last_failed_at, favorited_at";
+const VIDEO_COLUMNS: &str = "id, youtube_id, title, status, quality, filename, thumbnail_filename, duration_seconds, created_at, updated_at, watched_at, playback_position_seconds, synced_at, last_errored_at, last_played_at, season, episode, subtitles_status, subtitle_filename, subtitles_last_checked_at, subtitles_failed_attempts, chapters, chapters_last_checked_at, chapters_failed_attempts, chapters_status, downloaded_height, quality_last_checked_at, quality_failed_attempts, quality_status, summary_status, version, download_failed_attempts, download_failure, thumbnail_status, thumbnail_failed_attempts, thumbnail_last_failed_at, summary_failed_attempts, summary_last_failed_at, categorization_status, categorization_failed_attempts, categorization_last_failed_at, favorited_at, watched_via";
 
 /// A `videos` row as read, before its values are parsed into a `Video`.
 struct VideoRow {
@@ -57,6 +57,7 @@ struct VideoRow {
     categorization_failed_attempts: u32,
     categorization_last_failed_at: Option<String>,
     favorited_at: Option<String>,
+    watched_via: Option<String>,
 }
 
 pub trait VideoRepository: Send + Sync {
@@ -124,7 +125,7 @@ impl VideoRepository for SqliteVideoRepository {
         conn.execute(
             &format!(
                 "INSERT INTO videos ({VIDEO_COLUMNS}) VALUES ({})",
-                (1..=42)
+                (1..=43)
                     .map(|i| format!("?{i}"))
                     .collect::<Vec<_>>()
                     .join(", ")
@@ -172,6 +173,7 @@ impl VideoRepository for SqliteVideoRepository {
                 video.categorization.attempts.failed,
                 Self::encode_timestamp(video.categorization.attempts.last_failed_at),
                 Self::encode_timestamp(video.favorited_at),
+                video.watch.watched_via.map(|via| via.as_str()),
             ],
         )
         .inspect_err(
@@ -224,7 +226,7 @@ impl VideoRepository for SqliteVideoRepository {
         let file = video.download.file.as_ref();
         let conn = self.db.write()?;
         let updated = conn.execute(
-            "UPDATE videos SET youtube_id = ?2, title = ?3, status = ?4, quality = ?5, filename = ?6, thumbnail_filename = ?7, duration_seconds = ?8, updated_at = ?9, watched_at = ?10, playback_position_seconds = ?11, synced_at = ?12, last_errored_at = ?13, last_played_at = ?14, season = ?15, episode = ?16, subtitles_status = ?17, subtitle_filename = ?18, subtitles_last_checked_at = ?19, subtitles_failed_attempts = ?20, chapters = ?21, chapters_last_checked_at = ?22, chapters_failed_attempts = ?23, chapters_status = ?24, downloaded_height = ?25, quality_last_checked_at = ?26, quality_failed_attempts = ?27, quality_status = ?28, summary_status = ?29, download_failed_attempts = ?30, download_failure = ?31, thumbnail_status = ?32, thumbnail_failed_attempts = ?33, thumbnail_last_failed_at = ?34, summary_failed_attempts = ?35, summary_last_failed_at = ?36, categorization_status = ?37, categorization_failed_attempts = ?38, categorization_last_failed_at = ?39, favorited_at = ?40, version = version + 1
+            "UPDATE videos SET youtube_id = ?2, title = ?3, status = ?4, quality = ?5, filename = ?6, thumbnail_filename = ?7, duration_seconds = ?8, updated_at = ?9, watched_at = ?10, playback_position_seconds = ?11, synced_at = ?12, last_errored_at = ?13, last_played_at = ?14, season = ?15, episode = ?16, subtitles_status = ?17, subtitle_filename = ?18, subtitles_last_checked_at = ?19, subtitles_failed_attempts = ?20, chapters = ?21, chapters_last_checked_at = ?22, chapters_failed_attempts = ?23, chapters_status = ?24, downloaded_height = ?25, quality_last_checked_at = ?26, quality_failed_attempts = ?27, quality_status = ?28, summary_status = ?29, download_failed_attempts = ?30, download_failure = ?31, thumbnail_status = ?32, thumbnail_failed_attempts = ?33, thumbnail_last_failed_at = ?34, summary_failed_attempts = ?35, summary_last_failed_at = ?36, categorization_status = ?37, categorization_failed_attempts = ?38, categorization_last_failed_at = ?39, favorited_at = ?40, watched_via = ?42, version = version + 1
              WHERE id = ?1 AND version = ?41",
             params![
                 video.id.as_str(),
@@ -268,6 +270,7 @@ impl VideoRepository for SqliteVideoRepository {
                 Self::encode_timestamp(video.categorization.attempts.last_failed_at),
                 Self::encode_timestamp(video.favorited_at),
                 video.version,
+                video.watch.watched_via.map(|via| via.as_str()),
             ],
         )
         .inspect_err(|e| {
@@ -549,6 +552,7 @@ impl SqliteVideoRepository {
             categorization_failed_attempts: row.get(39)?,
             categorization_last_failed_at: row.get(40)?,
             favorited_at: row.get(41)?,
+            watched_via: row.get(42)?,
         })
     }
 
@@ -624,6 +628,11 @@ impl SqliteVideoRepository {
                 watched_at: Self::decode_timestamp(row.watched_at, "watched_at")?,
                 position: PlaybackPosition::new(row.playback_position_seconds)?,
                 last_played_at: Self::decode_timestamp(row.last_played_at, "last_played_at")?,
+                watched_via: row
+                    .watched_via
+                    .as_deref()
+                    .map(WatchedVia::new)
+                    .transpose()?,
             },
             thumbnail: Thumbnail {
                 filename: row.thumbnail_filename,
@@ -778,6 +787,7 @@ mod tests {
     use crate::domain::video::{
         Chapters, DownloadFailure, DownloadedQuality, PlaylistEpisodeNumber, Thumbnail,
     };
+    use crate::domain::video::{WatchState, WatchedVia};
     use crate::infrastructure::repositories::sqlite_channel_video_repository::{
         ChannelVideoRepository, SqliteChannelVideoRepository,
     };
@@ -928,7 +938,7 @@ mod tests {
         repo.update(&read.clone().with_title("Renamed", now))
             .unwrap();
 
-        let result = repo.update(&read.clone().mark_watched(now));
+        let result = repo.update(&read.clone().mark_watched(now, WatchedVia::Manual));
 
         assert_eq!(
             result.map_err(|e| e.downcast::<StaleVideo>().ok()),
@@ -951,7 +961,7 @@ mod tests {
         repo.insert(&video).unwrap();
         repo.delete(&video.id).unwrap();
 
-        let result = repo.update(&video.clone().mark_watched(now));
+        let result = repo.update(&video.clone().mark_watched(now, WatchedVia::Manual));
 
         assert_eq!(result.map_err(|e| e.to_string()), Ok(()));
         assert_eq!(repo.find(&video.id).unwrap(), None);
@@ -1752,6 +1762,52 @@ mod tests {
         repo.insert(&second).unwrap();
 
         assert_eq!(repo.list_favorites().unwrap(), vec![first, second]);
+    }
+
+    #[test]
+    fn it_should_round_trip_how_a_video_became_watched() {
+        let repo = repo();
+        let now = DateTime::<Utc>::from_timestamp(1_000, 0).unwrap();
+        let videos: Vec<Video> = [
+            WatchedVia::Playback,
+            WatchedVia::Manual,
+            WatchedVia::Bulk,
+            WatchedVia::Plex,
+        ]
+        .into_iter()
+        .map(|via| {
+            Video::create(YoutubeVideoId::new(via.as_str()).unwrap(), "Video", now)
+                .mark_watched(now, via)
+        })
+        .collect();
+
+        videos.iter().for_each(|video| repo.insert(video).unwrap());
+
+        assert_eq!(
+            videos
+                .iter()
+                .map(|video| repo.find(&video.id).unwrap().unwrap().watch)
+                .collect::<Vec<_>>(),
+            videos.iter().map(|video| video.watch).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn it_should_read_an_old_watch_without_its_kind() {
+        let repo = repo();
+        let now = DateTime::<Utc>::from_timestamp(1_000, 0).unwrap();
+        let watched = Video {
+            watch: WatchState {
+                watched_via: None,
+                ..WatchState::unwatched().mark_watched(now, WatchedVia::Manual)
+            },
+            ..Video::create(YoutubeVideoId::new("vid1").unwrap(), "Video", now)
+        };
+        repo.insert(&watched).unwrap();
+
+        let read = repo.find(&watched.id).unwrap().unwrap().watch;
+
+        assert_eq!((read.watched_at, read.watched_via), (Some(now), None));
     }
 
     fn downloaded(title: &str, created_at_seconds: i64) -> Video {

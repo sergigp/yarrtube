@@ -16,6 +16,7 @@ use super::video_id::VideoId;
 use super::video_status::VideoStatus;
 use super::watch_progress::WatchProgress;
 use super::watch_state::WatchState;
+use super::watched_via::WatchedVia;
 use super::youtube_video_id::YoutubeVideoId;
 use crate::domain::shared::Quality;
 use chrono::{DateTime, Utc};
@@ -336,9 +337,14 @@ impl Video {
         }
     }
 
-    pub fn mark_watched(self, now: DateTime<Utc>) -> Self {
+    pub fn is_abandoned(&self, now: DateTime<Utc>) -> bool {
+        self.watch
+            .is_abandoned(self.download.duration_seconds(), now)
+    }
+
+    pub fn mark_watched(self, now: DateTime<Utc>, via: WatchedVia) -> Self {
         Self {
-            watch: self.watch.mark_watched(now),
+            watch: self.watch.mark_watched(now, via),
             ..self
         }
     }

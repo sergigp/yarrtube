@@ -1,10 +1,15 @@
 use super::playback_position::PlaybackPosition;
 use super::watch_progress::WatchProgress;
+use super::watched_via::WatchedVia;
 use chrono::{DateTime, Duration, Utc};
 
 /// How long after it was last played a started video is still offered to
 /// continue watching.
-const IN_PROGRESS_WINDOW: Duration = Duration::days(7);
+const IN_PROGRESS_WINDOW: Duration = Duration::days(5);
+
+/// How long a video dropped early is left before it counts as abandoned.
+const ABANDONED_AFTER: Duration = Duration::days(3);
+const ABANDONED_MAX_SHARE_PERCENT: i64 = 10;
 
 const WATCHED_THRESHOLD: f64 = 0.9;
 
@@ -15,6 +20,8 @@ pub struct WatchState {
     pub watched_at: Option<DateTime<Utc>>,
     pub position: PlaybackPosition,
     pub last_played_at: Option<DateTime<Utc>>,
+    /// `None` while unwatched, and for watches recorded before it was known.
+    pub watched_via: Option<WatchedVia>,
 }
 
 impl WatchState {
@@ -24,6 +31,7 @@ impl WatchState {
             watched_at: None,
             position: PlaybackPosition::start(),
             last_played_at: None,
+            watched_via: None,
         }
     }
 
@@ -32,7 +40,7 @@ impl WatchState {
     }
 
     /// Unwatched, position started against `duration_seconds` (see
-    /// `PlaybackPosition::is_started`) and last played within the past 7
+    /// `PlaybackPosition::is_started`) and last played within the past 5
     /// days of `now`: worth offering to continue watching.
     pub fn is_continuable(&self, duration_seconds: Option<i64>, now: DateTime<Utc>) -> bool {
         !self.is_watched()
@@ -71,25 +79,41 @@ impl WatchState {
                 watched_at: Some(played_at),
                 position: PlaybackPosition::start(),
                 last_played_at: Some(played_at),
+                watched_via: Some(WatchedVia::Plex),
             },
             WatchProgress::InProgress(position) => Self {
                 watched_at: None,
                 position,
                 last_played_at: Some(played_at),
+                watched_via: None,
             },
             WatchProgress::Unplayed => Self {
                 watched_at: None,
                 position: PlaybackPosition::start(),
+                watched_via: None,
                 ..self
             },
         }
     }
 
-    /// Watched `now`, its position back to the start.
-    pub fn mark_watched(self, now: DateTime<Utc>) -> Self {
+    /// Unwatched, last played more than 3 days before `now` and dropped in
+    /// the first 10% of `duration_seconds`, the known duration.
+    pub fn is_abandoned(&self, duration_seconds: Option<i64>, now: DateTime<Utc>) -> bool {
+        !self.is_watched()
+            && self
+                .last_played_at
+                .is_some_and(|played_at| now - played_at > ABANDONED_AFTER)
+            && duration_seconds.is_some_and(|duration| {
+                self.position.seconds() * 100 <= duration * ABANDONED_MAX_SHARE_PERCENT
+            })
+    }
+
+    /// Watched `now` through `via`, its position back to the start.
+    pub fn mark_watched(self, now: DateTime<Utc>, via: WatchedVia) -> Self {
         Self {
             watched_at: Some(now),
             position: PlaybackPosition::start(),
+            watched_via: Some(via),
             ..self
         }
     }
@@ -122,16 +146,74 @@ impl WatchState {
                 Self {
                     watched_at: None,
                     position,
+                    watched_via: None,
                     ..self
                 }
             }
             (true, _) => self,
-            (false, Some(progress)) if progress >= WATCHED_THRESHOLD => self.mark_watched(now),
+            (false, Some(progress)) if progress >= WATCHED_THRESHOLD => {
+                self.mark_watched(now, WatchedVia::Playback)
+            }
             (false, _) => Self { position, ..self },
         };
         Self {
             last_played_at: Some(now),
             ..updated
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_abandon_a_video_dropped_early_3_days_ago() {
+        assert!(played(120, 4).is_abandoned(Some(1200), now()));
+    }
+
+    #[test]
+    fn it_should_not_abandon_a_recently_dropped_video() {
+        assert!(!played(120, 2).is_abandoned(Some(1200), now()));
+    }
+
+    #[test]
+    fn it_should_not_abandon_a_video_dropped_exactly_3_days_ago() {
+        assert!(!played(120, 3).is_abandoned(Some(1200), now()));
+    }
+
+    #[test]
+    fn it_should_not_abandon_a_video_played_past_10_percent() {
+        assert!(!played(180, 4).is_abandoned(Some(1200), now()));
+    }
+
+    #[test]
+    fn it_should_not_abandon_a_never_played_video() {
+        assert!(!WatchState::unwatched().is_abandoned(Some(1200), now()));
+    }
+
+    #[test]
+    fn it_should_not_abandon_a_video_of_unknown_duration() {
+        assert!(!played(10, 4).is_abandoned(None, now()));
+    }
+
+    #[test]
+    fn it_should_continue_only_within_5_days() {
+        assert_eq!(
+            [5, 6].map(|days_ago| played(600, days_ago).is_continuable(None, now())),
+            [true, false]
+        );
+    }
+
+    fn now() -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap()
+    }
+
+    fn played(position_seconds: i64, days_ago: i64) -> WatchState {
+        WatchState {
+            position: PlaybackPosition::new(position_seconds).unwrap(),
+            last_played_at: Some(now() - Duration::days(days_ago)),
+            ..WatchState::unwatched()
         }
     }
 }

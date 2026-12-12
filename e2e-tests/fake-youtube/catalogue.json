@@ -184,7 +184,10 @@
       "categoryId": "15",
       "behaviour": "normal",
       "liveBroadcastContent": "none"
-    }
+    },
+    {"id": "yarrtube014", "title": "Fresh out of the shell", "description": "Fresh out of the shell.", "publishedAgo": "20h", "durationSeconds": 61, "tags": ["fixture"], "categoryId": "15", "behaviour": "normal", "liveBroadcastContent": "none"},
+    {"id": "yarrtube015", "title": "Three days on the leaf", "description": "Three days on the leaf.", "publishedAgo": "3d", "durationSeconds": 61, "tags": ["fixture"], "categoryId": "15", "behaviour": "normal", "liveBroadcastContent": "none"},
+    {"id": "yarrtube016", "title": "Four days on the leaf", "description": "Four days on the leaf.", "publishedAgo": "4d", "durationSeconds": 61, "tags": ["fixture"], "categoryId": "15", "behaviour": "normal", "liveBroadcastContent": "none"}
   ],
   "playlists": [
     {
@@ -317,6 +320,16 @@
       "videos": [
         "yarrtube003",
         "yarrtube004"
+      ]
+    },
+    {
+      "id": "UCyarrtubeFresh00000000",
+      "handle": "@yarrtubefresh",
+      "title": "Yarrtube Fresh",
+      "videos": [
+        "yarrtube014",
+        "yarrtube015",
+        "yarrtube016"
       ]
     }
   ]

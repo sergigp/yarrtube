@@ -18,6 +18,18 @@ const SAMPLES_DIR = join(HERE, '..', 'samples')
 const IMAGES_URL = `http://host.docker.internal:${PORT}/images`
 
 const videos = new Map(CATALOGUE.videos.map((video) => [video.id, video]))
+const HOUR_MS = 3_600_000
+const HOURS_IN = { h: 1, d: 24 }
+
+// A video gives when it was published either as a date (`publishedAt`) or as
+// how long ago (`publishedAgo`, e.g. "20h" or "3d"), for specs about recency.
+function publishedAt(video) {
+  if (!video.publishedAgo) {
+    return video.publishedAt
+  }
+  const hours = Number(video.publishedAgo.slice(0, -1)) * HOURS_IN[video.publishedAgo.slice(-1)]
+  return new Date(Date.now() - hours * HOUR_MS).toISOString()
+}
 
 const ROUTES = {
   '/youtube/v3/playlists': (query) => {
@@ -50,7 +62,7 @@ const ROUTES = {
             title: video.title,
             description: video.description,
             channelTitle: channelOf(id)?.title ?? 'Yarrtube Fixtures',
-            publishedAt: video.publishedAt,
+            publishedAt: publishedAt(video),
             tags: video.tags,
             categoryId: video.categoryId,
             liveBroadcastContent: video.liveBroadcastContent,

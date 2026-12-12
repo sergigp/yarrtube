@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach } from 'vitest'
+import { IntersectionObserverStub, resetIntersections } from './intersection'
 import { listenersFor, matchesQuery, mediaListeners, viewport } from './viewport'
 
 // jsdom implements neither `matchMedia` nor `ResizeObserver`; the components
@@ -12,6 +13,7 @@ afterEach(() => {
   viewport.desktop = false
   viewport.phoneLandscape = false
   mediaListeners.clear()
+  resetIntersections()
   // The theme lives on <html>, which outlives each test's render.
   document.documentElement.classList.remove('dark')
 })
@@ -32,6 +34,11 @@ Object.defineProperty(window, 'matchMedia', {
       dispatchEvent: () => false,
     }
   },
+})
+
+Object.defineProperty(globalThis, 'IntersectionObserver', {
+  writable: true,
+  value: IntersectionObserverStub,
 })
 
 class ResizeObserverStub {

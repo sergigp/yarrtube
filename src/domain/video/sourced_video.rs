@@ -1,6 +1,7 @@
 use super::video::Video;
 use crate::domain::channel::ChannelHandle;
 use crate::domain::playlist::{PlaylistId, PlaylistName, PlaylistPath};
+use crate::domain::show::ShowKey;
 
 /// The playlist or channel that tracks a `SourcedVideo`, with its display
 /// name. A channel source additionally carries its channel's avatar filename
@@ -29,4 +30,13 @@ pub enum VideoSource {
 pub struct SourcedVideo {
     pub video: Video,
     pub source: VideoSource,
+}
+
+impl VideoSource {
+    pub fn show_key(&self) -> ShowKey {
+        match self {
+            Self::Playlist { id, .. } => ShowKey::Playlist(id.clone()),
+            Self::Channel { handle, .. } => ShowKey::Channel(handle.clone()),
+        }
+    }
 }

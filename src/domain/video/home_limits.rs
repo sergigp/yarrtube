@@ -4,6 +4,7 @@ use crate::domain::preferences::Preferences;
 /// there are at most.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HomeLimits {
+    pub new_for_you: usize,
     pub continue_watching: usize,
     pub category_sections: usize,
     pub category_videos: usize,
@@ -15,6 +16,7 @@ impl HomeLimits {
     /// 0 for every section the preferences turn off.
     pub fn following(self, preferences: &Preferences) -> Self {
         Self {
+            new_for_you: Self::unless_off(self.new_for_you, preferences.home_show_new_for_you),
             continue_watching: Self::unless_off(
                 self.continue_watching,
                 preferences.home_show_continue_watching,

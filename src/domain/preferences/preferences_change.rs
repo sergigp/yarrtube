@@ -12,6 +12,7 @@ pub struct PreferencesChange {
     pub home_show_categories: Option<bool>,
     pub home_show_quick_watches: Option<bool>,
     pub home_show_latest: Option<bool>,
+    pub home_show_new_for_you: Option<bool>,
     pub theme: Option<Theme>,
     pub ai_enabled: Option<bool>,
     pub ai_provider: Option<AiProvider>,

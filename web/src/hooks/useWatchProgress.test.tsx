@@ -75,7 +75,7 @@ describe('useWatchProgress', () => {
     const element = fakeVideoElement()
     const video = aVideo({ id: 'abc', watched: false, position_seconds: 42 })
 
-    renderHook(() => useWatchProgress(element, video), { wrapper: Wrapper })
+    renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
 
     expect(element.currentTime).toBe(42)
   })
@@ -84,7 +84,7 @@ describe('useWatchProgress', () => {
     const element = fakeVideoElement()
     const video = aVideo({ id: 'abc', watched: true, position_seconds: 42 })
 
-    renderHook(() => useWatchProgress(element, video), { wrapper: Wrapper })
+    renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
 
     expect(element.currentTime).toBe(0)
   })
@@ -93,7 +93,8 @@ describe('useWatchProgress', () => {
     const fetchMock = mockApi({ 'POST /api/videos/abc/progress': { watched: false } })
     const element = fakeVideoElement({ currentTime: 63.9, duration: 300.4 })
     const video = aVideo({ id: 'abc' })
-    renderHook(() => useWatchProgress(element, video), { wrapper: Wrapper })
+    renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
 
     element.dispatchEvent(new Event('pause'))
 
@@ -110,7 +111,8 @@ describe('useWatchProgress', () => {
     const fetchMock = mockApi({ 'POST /api/videos/abc/progress': { watched: false } })
     const element = fakeVideoElement({ currentTime: 63, duration: 300 })
     const video = aVideo({ id: 'abc' })
-    const { unmount } = renderHook(() => useWatchProgress(element, video), { wrapper: Wrapper })
+    const { unmount } = renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
 
     element.dispatchEvent(new Event('pause'))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
@@ -123,7 +125,8 @@ describe('useWatchProgress', () => {
     const fetchMock = mockApi({ 'POST /api/videos/abc/progress': { watched: false } })
     const element = fakeVideoElement({ currentTime: 10, duration: Number.NaN })
     const video = aVideo({ id: 'abc' })
-    renderHook(() => useWatchProgress(element, video), { wrapper: Wrapper })
+    renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
 
     element.dispatchEvent(new Event('pause'))
 
@@ -136,7 +139,8 @@ describe('useWatchProgress', () => {
     const fetchMock = mockApi({ 'POST /api/videos/abc/progress': { watched: true } })
     const element = fakeVideoElement({ currentTime: 20, duration: 300 })
     const video = aVideo({ id: 'abc', watched: true })
-    renderHook(() => useWatchProgress(element, video), { wrapper: Wrapper })
+    renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
 
     element.dispatchEvent(new Event('pause'))
 
@@ -153,7 +157,7 @@ describe('useWatchProgress', () => {
     const fetchMock = mockApi({})
     const element = fakeVideoElement({ currentTime: 40, duration: 100, paused: false })
     const video = aVideo({ id: 'abc', watched: false })
-    const { rerender, unmount } = renderHook(({ current }) => useWatchProgress(element, current), {
+    const { rerender, unmount } = renderHook(({ current }) => useWatchProgress(element, current, null), {
       wrapper: Wrapper,
       initialProps: { current: video },
     })
@@ -171,7 +175,7 @@ describe('useWatchProgress', () => {
     const fetchMock = mockApi({ 'POST /api/videos/abc/progress': { watched: true } })
     const element = fakeVideoElement({ currentTime: 40, duration: 100, paused: false })
     const video = aVideo({ id: 'abc', watched: false })
-    const { rerender } = renderHook(({ current }) => useWatchProgress(element, current), {
+    const { rerender } = renderHook(({ current }) => useWatchProgress(element, current, null), {
       wrapper: Wrapper,
       initialProps: { current: video },
     })
@@ -194,7 +198,7 @@ describe('useWatchProgress', () => {
     mockApi({ 'POST /api/videos/abc/progress': { watched: true } })
     const element = fakeVideoElement({ currentTime: 95, duration: 100, paused: false })
     const video = aVideo({ id: 'abc', watched: false })
-    const { rerender } = renderHook(({ current }) => useWatchProgress(element, current), {
+    const { rerender } = renderHook(({ current }) => useWatchProgress(element, current, null), {
       wrapper: Wrapper,
       initialProps: { current: video },
     })
@@ -212,10 +216,11 @@ describe('useWatchProgress', () => {
     mockApi({ 'POST /api/videos/abc/progress': { watched: true } })
     const element = fakeVideoElement({ currentTime: 100, duration: 100, paused: true })
     const video = aVideo({ id: 'abc', watched: false })
-    const { rerender } = renderHook(({ current }) => useWatchProgress(element, current), {
+    const { rerender } = renderHook(({ current }) => useWatchProgress(element, current, null), {
       wrapper: Wrapper,
       initialProps: { current: video },
     })
+    element.dispatchEvent(new Event('play'))
     element.dispatchEvent(new Event('ended'))
     await settle()
 
@@ -231,7 +236,7 @@ describe('useWatchProgress', () => {
     mockApi({ 'POST /api/videos/abc/progress': () => response.promise })
     const element = fakeVideoElement({ currentTime: 95, duration: 100, paused: false })
     const video = aVideo({ id: 'abc', watched: false })
-    const { rerender } = renderHook(({ current }) => useWatchProgress(element, current), {
+    const { rerender } = renderHook(({ current }) => useWatchProgress(element, current, null), {
       wrapper: Wrapper,
       initialProps: { current: video },
     })
@@ -250,7 +255,7 @@ describe('useWatchProgress', () => {
     mockApi({ 'POST /api/videos/abc/progress': { watched: false } })
     const element = fakeVideoElement({ currentTime: 20, duration: 100, paused: false })
     const video = aVideo({ id: 'abc', watched: true })
-    const { rerender } = renderHook(({ current }) => useWatchProgress(element, current), {
+    const { rerender } = renderHook(({ current }) => useWatchProgress(element, current, null), {
       wrapper: Wrapper,
       initialProps: { current: video },
     })
@@ -269,7 +274,7 @@ describe('useWatchProgress', () => {
     const fetchMock = mockApi({ 'POST /api/videos/abc/progress': { watched: true } })
     const element = fakeVideoElement({ currentTime: 95, duration: 100, paused: false })
     const video = aVideo({ id: 'abc', watched: false })
-    renderHook(() => useWatchProgress(element, video), { wrapper: Wrapper })
+    renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
     playUntilNextReport(element)
     await settle()
 
@@ -291,7 +296,7 @@ describe('useWatchProgress', () => {
     mockApi({ 'POST /api/videos/abc/progress': () => response.promise })
     const element = fakeVideoElement({ currentTime: 40, duration: 100, paused: false })
     const video = aVideo({ id: 'abc', watched: false })
-    const { rerender } = renderHook(({ current }) => useWatchProgress(element, current), {
+    const { rerender } = renderHook(({ current }) => useWatchProgress(element, current, null), {
       wrapper: Wrapper,
       initialProps: { current: video },
     })
@@ -316,11 +321,12 @@ describe('useWatchProgress', () => {
     renderHook(
       () => {
         usePlaylists()
-        useWatchProgress(element, video)
+        useWatchProgress(element, video, null)
       },
       { wrapper: Wrapper },
     )
     await waitFor(() => expect(listPlaylists).toHaveBeenCalledOnce())
+    element.dispatchEvent(new Event('play'))
 
     element.dispatchEvent(new Event('pause'))
 
@@ -336,18 +342,51 @@ describe('useWatchProgress', () => {
     })
     const element = fakeVideoElement({ currentTime: 30, duration: 300 })
     const video = aVideo({ id: 'abc' })
-    renderHook(() => useWatchProgress(element, video), { wrapper: Wrapper })
+    renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
 
     window.dispatchEvent(new Event('pagehide'))
 
     expect(sendBeacon).toHaveBeenCalledWith('/api/videos/abc/progress', expect.any(Blob))
   })
 
+  it('reports nothing when the page hides before playback started', () => {
+    const sendBeacon = vi.fn(() => true)
+    Object.defineProperty(window.navigator, 'sendBeacon', {
+      value: sendBeacon,
+      configurable: true,
+      writable: true,
+    })
+    const element = fakeVideoElement()
+    const video = aVideo({ id: 'abc', watched: false, position_seconds: 0 })
+    renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
+
+    window.dispatchEvent(new Event('pagehide'))
+
+    expect(sendBeacon).not.toHaveBeenCalled()
+  })
+
+  it('reports nothing when the page hides on a resumed video never played', () => {
+    const sendBeacon = vi.fn(() => true)
+    Object.defineProperty(window.navigator, 'sendBeacon', {
+      value: sendBeacon,
+      configurable: true,
+      writable: true,
+    })
+    const element = fakeVideoElement()
+    const video = aVideo({ id: 'abc', watched: false, position_seconds: 42 })
+    renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
+
+    window.dispatchEvent(new Event('pagehide'))
+
+    expect([element.currentTime, sendBeacon.mock.calls]).toEqual([42, []])
+  })
+
   it('attaches nothing while the video is not downloaded', () => {
     const fetchMock = mockApi({})
     const element = fakeVideoElement({ currentTime: 10 })
     const video = aVideo({ id: 'abc', status: 'PENDING', filename: null })
-    renderHook(() => useWatchProgress(element, video), { wrapper: Wrapper })
+    renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
 
     element.dispatchEvent(new Event('pause'))
 
@@ -365,7 +404,7 @@ describe('useWatchProgress', () => {
     renderHook(
       () => {
         useCategories()
-        useWatchProgress(element, video)
+        useWatchProgress(element, video, null)
       },
       { wrapper: Wrapper },
     )
@@ -379,4 +418,72 @@ describe('useWatchProgress', () => {
 
     await waitFor(() => expect([before, categoryFetches()]).toEqual([1, 2]))
   })
+
+  it('sends the play id with every progress report', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const fetchMock = mockApi({
+      'POST /api/videos/abc/plays': { id: 7 },
+      'POST /api/videos/abc/progress': { watched: false },
+    })
+    const element = fakeVideoElement({ currentTime: 30, paused: false })
+    const video = aVideo({ id: 'abc', watched: false })
+    renderHook(() => useWatchProgress(element, video, { origin: 'channel' }), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
+    await settle()
+
+    playUntilNextReport(element)
+    await settle()
+    element.currentTime = 45
+    element.pause()
+    await settle()
+
+    expect(sentTo(fetchMock, '/api/videos/abc/progress').map((body) => body.play_id)).toEqual([7, 7])
+    expect(sentTo(fetchMock, '/api/videos/abc/plays')).toEqual([{ origin: 'channel' }])
+  })
+
+  it('sends the play id with the beacon', async () => {
+    const beacons: Blob[] = []
+    Object.defineProperty(window.navigator, 'sendBeacon', {
+      value: (_url: string, body: Blob) => beacons.push(body) > 0,
+      configurable: true,
+      writable: true,
+    })
+    mockApi({ 'POST /api/videos/abc/plays': { id: 7 } })
+    const element = fakeVideoElement({ currentTime: 30 })
+    const video = aVideo({ id: 'abc', watched: false })
+    renderHook(() => useWatchProgress(element, video, { origin: 'search' }), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
+    await settle()
+
+    window.dispatchEvent(new Event('pagehide'))
+
+    expect(JSON.parse(await beacons[0]!.text())).toMatchObject({ play_id: 7 })
+  })
+
+  it('keeps reporting without a play id when recording the play fails', async () => {
+    const fetchMock = mockApi({
+      'POST /api/videos/abc/plays': { status: 500, error: 'database is locked' },
+      'POST /api/videos/abc/progress': { watched: false },
+    })
+    const element = fakeVideoElement({ currentTime: 30, paused: false })
+    const video = aVideo({ id: 'abc', watched: false })
+    renderHook(() => useWatchProgress(element, video, { origin: 'channel' }), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
+    await settle()
+
+    element.pause()
+    await settle()
+
+    expect(sentTo(fetchMock, '/api/videos/abc/progress')).toEqual([
+      { position_seconds: 30, duration_seconds: 300, was_watched: false },
+    ])
+    expect(sentTo(fetchMock, '/api/videos/abc/plays')).toHaveLength(1)
+  })
 })
+
+/** The bodies of the requests sent to `url`, parsed. */
+function sentTo(fetchMock: ReturnType<typeof mockApi>, url: string) {
+  return fetchMock.mock.calls
+    .filter(([input]) => input === url)
+    .map(([, init]) => JSON.parse((init as RequestInit).body as string))
+}
