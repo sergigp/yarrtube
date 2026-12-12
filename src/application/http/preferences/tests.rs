@@ -1848,6 +1848,51 @@ async fn it_should_save_a_playlist_preference_without_plex_configured() {
     assert_eq!(task_repository.list_non_completed().unwrap(), vec![]);
 }
 
+#[tokio::test]
+async fn it_should_read_home_show_new_for_you_as_true_by_default() {
+    let db = TestDatabase::new();
+    let preferences_searcher = PreferencesSearcher::new(
+        Arc::new(SqlitePreferencesRepository::new(db.database())),
+        Arc::new(SqliteCategoryRepository::new(db.database())),
+        false,
+    );
+
+    let response = get(preferences_searcher).await;
+
+    assert_eq!(
+        response.map(|preferences| preferences.home_show_new_for_you),
+        Ok(true)
+    );
+}
+
+#[tokio::test]
+async fn it_should_save_home_show_new_for_you() {
+    let db = TestDatabase::new();
+    let repository = Arc::new(SqlitePreferencesRepository::new(db.database()));
+    let preferences_updater = preferences_updater(&db, repository.clone());
+    let request = UpdatePreferencesRequest {
+        home_show_new_for_you: Some(false),
+        ..UpdatePreferencesRequest::default()
+    };
+
+    let response = update(preferences_updater, request).await;
+
+    assert_eq!(
+        response,
+        Ok(PreferencesResponse {
+            home_show_new_for_you: false,
+            ..all_on_response()
+        })
+    );
+    assert_eq!(
+        repository.find().unwrap(),
+        Some(Preferences {
+            home_show_new_for_you: false,
+            ..Preferences::default()
+        })
+    );
+}
+
 async fn get(preferences_searcher: PreferencesSearcher) -> Result<PreferencesResponse, ApiError> {
     get_preferences(State(preferences_searcher))
         .await

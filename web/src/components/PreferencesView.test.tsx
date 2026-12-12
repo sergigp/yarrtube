@@ -20,6 +20,7 @@ describe('PreferencesView', () => {
     const home = screen.getByRole('group', { name: 'Home sections' })
     expect(switchStates(categories)).toEqual([['Categories', true]])
     expect(switchStates(home)).toEqual([
+      ['New for you', true],
       ['Continue watching', true],
       ['More about…', true],
       ['Quick watches', true],
@@ -29,7 +30,7 @@ describe('PreferencesView', () => {
       'Group channels and playlists by topic and browse by category.',
     )
     expect(screen.getByRole('switch', { name: 'Continue watching' })).toHaveAccessibleDescription(
-      "Videos you started in the last 7 days and haven't finished.",
+      "Videos you started in the last 5 days and haven't finished.",
     )
     expect(screen.getByRole('switch', { name: 'More about…' })).toHaveAccessibleDescription(
       'One section for each of up to 3 categories with unwatched videos.',
@@ -184,6 +185,26 @@ describe('PreferencesView', () => {
         .filter(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')
         .map(([, init]) => JSON.parse((init as RequestInit).body as string)),
     ).toEqual([{ home_show_quick_watches: false }, { home_show_latest: false }])
+  })
+
+  it('turns new for you off', async () => {
+    const fetchMock = mockApi({
+      'GET /api/preferences': aPreferences(),
+      'PATCH /api/preferences': aPreferences({ home_show_new_for_you: false }),
+    })
+    renderWithProviders(<PreferencesView />)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('switch', { name: 'New for you' }))
+
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'New for you' })).not.toBeChecked(),
+    )
+    expect(
+      fetchMock.mock.calls
+        .filter(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')
+        .map(([, init]) => JSON.parse((init as RequestInit).body as string)),
+    ).toEqual([{ home_show_new_for_you: false }])
   })
 
   it('reloads cached home videos as soon as a preference is saved', async () => {

@@ -161,7 +161,9 @@ impl Preferences {
                 .home_show_quick_watches
                 .unwrap_or(self.home_show_quick_watches),
             home_show_latest: change.home_show_latest.unwrap_or(self.home_show_latest),
-            home_show_new_for_you: self.home_show_new_for_you,
+            home_show_new_for_you: change
+                .home_show_new_for_you
+                .unwrap_or(self.home_show_new_for_you),
             theme: change.theme.unwrap_or(self.theme),
             ai_enabled: change.ai_enabled.unwrap_or(self.ai_enabled),
             ai_provider: change.ai_provider.unwrap_or(self.ai_provider),

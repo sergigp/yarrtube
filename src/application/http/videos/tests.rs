@@ -9600,6 +9600,27 @@ async fn it_should_keep_latest_videos_chronological_whatever_their_score() {
     assert_eq!(home.latest[..2], ["meh-newer", "liked-older"]);
 }
 
+#[tokio::test]
+async fn it_should_leave_new_for_you_empty_if_turned_off() {
+    let db = TestDatabase::new();
+    follow(&db, "@followed");
+    publish_quick(&db, "@followed", "fresh", 18);
+    save_preferences(
+        &db,
+        Preferences {
+            home_show_new_for_you: false,
+            ..Preferences::default()
+        },
+    );
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(
+        (home.new_for_you, home.quick_watches),
+        (Vec::new(), vec!["fresh".to_string()])
+    );
+}
+
 async fn favorite(video_favoriter: VideoFavoriter, id: &str) -> Result<StatusCode, ApiError> {
     favorite_video(State(video_favoriter), Path(id.to_string())).await
 }

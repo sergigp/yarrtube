@@ -16,6 +16,7 @@ impl HomeLimits {
     /// 0 for every section the preferences turn off.
     pub fn following(self, preferences: &Preferences) -> Self {
         Self {
+            new_for_you: Self::unless_off(self.new_for_you, preferences.home_show_new_for_you),
             continue_watching: Self::unless_off(
                 self.continue_watching,
                 preferences.home_show_continue_watching,

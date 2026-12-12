@@ -13,6 +13,7 @@ import { useSavedFlash } from '@/hooks/useSavedFlash'
 /** The preferences shown as switches here; the theme has its header toggle. */
 type PreferenceKey =
   | 'categories_enabled'
+  | 'home_show_new_for_you'
   | 'home_show_continue_watching'
   | 'home_show_categories'
   | 'home_show_quick_watches'
@@ -50,9 +51,14 @@ const GROUPS: PreferenceGroup[] = [
     id: 'home-sections',
     switches: [
       {
+        key: 'home_show_new_for_you',
+        label: 'New for you',
+        help: 'Fresh videos from the sources you keep up with.',
+      },
+      {
         key: 'home_show_continue_watching',
         label: 'Continue watching',
-        help: "Videos you started in the last 7 days and haven't finished.",
+        help: "Videos you started in the last 5 days and haven't finished.",
       },
       {
         key: 'home_show_categories',
