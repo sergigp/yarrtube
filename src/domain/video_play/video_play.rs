@@ -18,7 +18,16 @@ pub struct VideoPlay {
 impl VideoPlay {
     /// Furthest position becomes the larger one; once watched through it,
     /// stays so.
-    pub fn record_progress(self, _position: PlaybackPosition, _became_watched: bool) -> Self {
-        self
+    pub fn record_progress(self, position: PlaybackPosition, became_watched: bool) -> Self {
+        let furthest_position = if position.seconds() > self.furthest_position.seconds() {
+            position
+        } else {
+            self.furthest_position
+        };
+        Self {
+            furthest_position,
+            became_watched: self.became_watched || became_watched,
+            ..self
+        }
     }
 }

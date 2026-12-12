@@ -60,11 +60,18 @@ impl VideoPlayRecorderApi for VideoPlayRecorder {
 
     fn record_progress(
         &self,
-        _play_id: VideoPlayId,
-        _position: PlaybackPosition,
-        _became_watched: bool,
+        play_id: VideoPlayId,
+        position: PlaybackPosition,
+        became_watched: bool,
     ) -> Result<(), RecordPlayError> {
-        Ok(())
+        self.video_play_repository
+            .find(&play_id)
+            .map_err(RecordPlayError::Repository)?
+            .map_or(Ok(()), |play| {
+                self.video_play_repository
+                    .save(&play.record_progress(position, became_watched))
+                    .map_err(RecordPlayError::Repository)
+            })
     }
 }
 
