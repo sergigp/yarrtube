@@ -9181,6 +9181,64 @@ async fn it_should_cap_new_for_you_at_7_picks_and_a_wildcard() {
     );
 }
 
+#[tokio::test]
+async fn it_should_not_count_bulk_marks_as_watches_for_new_for_you() {
+    let db = TestDatabase::new();
+    marked_history(&db, "@marked", Some(WatchedVia::Bulk), 3600);
+    publish(&db, "@marked", "new", 18, Watch::No);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn it_should_not_count_plex_marks_as_watches_for_new_for_you() {
+    let db = TestDatabase::new();
+    marked_history(&db, "@marked", Some(WatchedVia::Plex), 3600);
+    publish(&db, "@marked", "new", 18, Watch::No);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn it_should_not_count_old_same_instant_marks_as_watches_for_new_for_you() {
+    let db = TestDatabase::new();
+    marked_history(&db, "@marked", None, 0);
+    publish(&db, "@marked", "new", 18, Watch::No);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn it_should_drop_a_source_from_new_for_you_once_its_new_videos_go_unwatched() {
+    let db = TestDatabase::new();
+    faded_source(&db, "@faded");
+    publish(&db, "@faded", "new", 18, Watch::No);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn it_should_bring_a_source_back_to_new_for_you_once_watching_resumes() {
+    let db = TestDatabase::new();
+    faded_source(&db, "@faded");
+    (0..5).for_each(|i| {
+        publish(&db, "@faded", &format!("resumed{i}"), 24 + i, Watch::Played);
+    });
+    publish(&db, "@faded", "new", 18, Watch::No);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, ["new"]);
+}
+
 async fn favorite(video_favoriter: VideoFavoriter, id: &str) -> Result<StatusCode, ApiError> {
     favorite_video(State(video_favoriter), Path(id.to_string())).await
 }
@@ -10523,4 +10581,35 @@ async fn new_for_you_ids(db: &TestDatabase) -> Vec<String> {
         .into_iter()
         .map(|video| video.youtube_id)
         .collect()
+}
+
+/// Five videos of `handle`'s published 10 to 14 days ago, all marked watched
+/// through `via`, `apart_seconds` apart.
+fn marked_history(db: &TestDatabase, handle: &str, via: Option<WatchedVia>, apart_seconds: i64) {
+    (0..5).for_each(|i| {
+        let published_at = watched_timestamp() - chrono::Duration::days(10 + i);
+        let marked_at = watched_timestamp() - chrono::Duration::seconds(3600 + apart_seconds * i);
+        let youtube_id = format!("{handle}-old{i}");
+        let video = downloaded_video(&youtube_id, &youtube_id, None, published_at.timestamp());
+        let video = Video {
+            watch: WatchState {
+                watched_at: Some(marked_at),
+                watched_via: via,
+                ..WatchState::unwatched()
+            },
+            ..video
+        };
+        save_published(db, handle, &video, published_at);
+    });
+}
+
+/// Ten videos watched 6 to 10 weeks ago, then ten of the past 3 weeks left
+/// unwatched.
+fn faded_source(db: &TestDatabase, handle: &str) {
+    (0..10).for_each(|i| {
+        let kept_up = format!("{handle}-kept{i}");
+        publish(db, handle, &kept_up, (42 + 3 * i) * 24, Watch::Played);
+        let ignored = format!("{handle}-ignored{i}");
+        publish(db, handle, &ignored, (8 + i) * 24, Watch::No);
+    });
 }
