@@ -238,6 +238,35 @@ mod tests {
     }
 
     #[test]
+    fn it_should_round_trip_a_half_watched_rewatch() {
+        let (_db, repository) = repo();
+        let new = NewVideoPlay {
+            rewatch: true,
+            ..new_play(PlayOrigin::Search, 1)
+        };
+        let play = VideoPlay {
+            half_watched_at: Some(time(90)),
+            ..repository.insert(&new).unwrap()
+        };
+
+        repository.save(&play).unwrap();
+
+        assert_eq!(repository.find(&play.id).unwrap(), Some(play));
+    }
+
+    #[test]
+    fn it_should_list_plays_started_since() {
+        let (_db, repository) = repo();
+        repository.insert(&new_play(PlayOrigin::Queue, 1)).unwrap();
+        let recent = repository.insert(&new_play(PlayOrigin::Queue, 2)).unwrap();
+
+        assert_eq!(
+            repository.list_started_since(time(2)).unwrap(),
+            vec![recent]
+        );
+    }
+
+    #[test]
     fn it_should_delete_plays_started_before_the_cutoff() {
         let (_db, repository) = repo();
         let old = repository.insert(&new_play(PlayOrigin::Queue, 1)).unwrap();

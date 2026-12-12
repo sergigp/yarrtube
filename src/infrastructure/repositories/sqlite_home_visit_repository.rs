@@ -159,6 +159,18 @@ mod tests {
     }
 
     #[test]
+    fn it_should_list_visits_started_since() {
+        let (_db, repository) = repo();
+        repository.insert(time(1)).unwrap();
+        let recent = repository.insert(time(2)).unwrap();
+
+        assert_eq!(
+            repository.list_started_since(time(2)).unwrap(),
+            vec![recent]
+        );
+    }
+
+    #[test]
     fn it_should_delete_visits_started_before_the_cutoff() {
         let (_db, repository) = repo();
         let old = repository.insert(time(1)).unwrap();
