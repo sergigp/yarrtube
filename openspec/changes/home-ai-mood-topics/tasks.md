@@ -39,9 +39,13 @@
 
 - [x] `doc/AI.md`: tagging (what it asks, moods, topics never shown, inputs, `tagging_enabled` and the settings, when it runs, the backfill and its log line, cost per video: about 1,500 input and 50 output tokens, one call per video, a backfill of N videos costs N calls); `doc/HOME.md`: the mood rows, the fallback to old sections, video affinity by topic, `home_show_moods`; `doc/ARCHITECTURE.md` "Task lanes" table (`Tagging` lane, `BackfillTags` in `Light`); `doc/INSTALLATION.md` only if it lists preferences; `prompts/tagging/README.md` version table.
 
+## Diagnostic probe
+
+- [x] A playable video is diagnosed with no failure reason: the probe asks `default,android,ios,web_safari` (no `tv`); `it_should_pass_the_simulate_and_alternate_client_flags_to_the_diagnostic_probe` updated, contract `it_should_diagnose_no_failure_for_a_playable_video` and `it_should_diagnose_why_a_missing_video_failed` pass.
+
 ## Verification
 
-- [ ] Run `cargo build`, `scripts/run-tests.sh --lint`, `scripts/run-tests.sh --arch --web --rust --e2e` and `scripts/run-tests.sh --contract`; all pass.
+- [x] Run `cargo build`, `scripts/run-tests.sh --lint`, `scripts/run-tests.sh --arch --web --rust --e2e` and `scripts/run-tests.sh --contract`; all pass.
 - [x] Tagging and backfill against the real program: start the Ollama stub (`node -e "import('./e2e-tests/ollama-stub.js').then((m) => m.startOllamaStub(11555))"`), start `scripts/run-local.sh --port <free port> --fresh-videos`, add a channel through the API, `PATCH /api/preferences` with `ai_enabled` `true`, `ollama_url` `http://localhost:11555`; assert a `backfill_tags` task appears in `GET /api/tasks`, its log line shows the counts, `tag_video` tasks run and log mood and topics; restart the daemon and assert a `backfill_tags` run logging 0 queued.
 - [x] Home on a phone: with the same server, open the home in the Playwright browser at 390×844; assert "🎧 Just listen" is the first section (no "New for you"), cards read "Good for listening", "Quick watches" and "More about" are absent, and a card seen for 1 s sends `POST /api/home/visits/<id>/impressions` with row `listen`; take a screenshot.
 - [x] AI off: `PATCH /api/preferences` `ai_enabled` `false`; assert `GET /api/videos/home` has empty `listen` and `focus` and "Quick watches" is back on the page.

@@ -309,12 +309,13 @@ pub fn fetch_subtitles(
     staged_subtitles(staging_dir, &track.key)
 }
 
-/// Runs a simulate-only `yt-dlp` probe for `video_url`, forcing the
-/// alternate player clients, to reveal the *precise* reason a download
+/// Runs a simulate-only `yt-dlp` probe for `video_url`, adding the
+/// alternate player clients to the default ones, to reveal the *precise* reason a download
 /// failed — `yt-dlp`'s default clients collapse many distinct permanent
 /// blocks into a bare "Video unavailable". The probe never downloads (it only
 /// reveals the reason; a blocked video stays blocked), so it is safe and
-/// cheap.
+/// cheap. The default clients are kept because the alternate ones offer no
+/// format on their own, which would read as a failure of a playable video.
 ///
 /// Returns `Ok(Some(reason))` with the reason `yt-dlp` printed to stderr
 /// (its `ERROR: [<extractor>] <id>:` prefix stripped), `Ok(None)` when no
@@ -329,7 +330,7 @@ pub fn diagnose(ytdlp_path: &Path, video_url: &str) -> Result<Option<String>> {
             "--simulate",
             "--no-warnings",
             "--extractor-args",
-            "youtube:player_client=android,tv,ios,web_safari",
+            "youtube:player_client=default,android,ios,web_safari",
         ])
         .arg(video_url)
         .output(&format!("diagnostic probe for {video_url}"))?;
@@ -2961,7 +2962,7 @@ mod tests {
                 "--simulate".to_string(),
                 "--no-warnings".to_string(),
                 "--extractor-args".to_string(),
-                "youtube:player_client=android,tv,ios,web_safari".to_string(),
+                "youtube:player_client=default,android,ios,web_safari".to_string(),
                 "https://example.com/video".to_string(),
             ]
         );

@@ -13,6 +13,7 @@
 - Risks: model drift in topic vocabulary despite normalization and reuse; Haiku cost of a big backfill (~1.5k input tokens per video, documented); `VideoSearcher::list_home` grows again.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 - Decided while building: a SQL trigger on `videos` deletes a video's tags and topics, not `ChannelDeleter`, `PlaylistDeleter` and the reconcilers, so no path that deletes a video can leave tags behind and `VideoTagsRepository` has no delete.
+- Decided while building (asked, Q4: fix the failing contract test): the diagnostic probe asks `default,android,ios,web_safari` instead of `android,tv,ios,web_safari`: `tv` answers "The page needs to be reloaded." for playable videos, and without `default` the other clients offer no format.
 
 ## Diagrams
 
