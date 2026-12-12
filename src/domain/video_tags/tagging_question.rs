@@ -126,7 +126,7 @@ impl TaggingQuestion {
             "type": "object",
             "properties": {
                 "mood": {"type": "string", "enum": ["listen", "focus", "light", "unsure"]},
-                "topics": {"type": "array", "items": {"type": "string"}, "maxItems": 3},
+                "topics": {"type": "array", "items": {"type": "string"}},
             },
             "required": ["mood", "topics"],
         })

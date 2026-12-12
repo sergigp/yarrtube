@@ -130,15 +130,15 @@ test('moving a channel renames its show folder and keeps its videos', async ({ p
   })
   expect(created.ok(), await created.text()).toBeTruthy()
   const channel = await created.json()
-  await waitUntilSettled(page.request, {
-    listUrl: '/api/channels',
-    id: channel.id,
-    videosUrl: `/api/channels/${encodeURIComponent(channel.id)}/videos`,
-  })
+  const videosUrl = `/api/channels/${encodeURIComponent(channel.id)}/videos`
+  await waitUntilSettled(page.request, { listUrl: '/api/channels', id: channel.id, videosUrl })
   await resetPlexStub(page.request)
+  // The channel page renders the "Up next" pane's h3 before the card titles,
+  // so the title comes from the API: video_limit 1 keeps a single video.
+  const [video] = await (await page.request.get(videosUrl)).json()
+  const videoTitle = video.title
 
   await page.goto(`/channels/${encodeURIComponent(channel.id)}`)
-  const videoTitle = await page.locator('main h3').first().innerText()
   await moveThroughEditDialog(page, {
     currentPath: CHANNEL_PATH,
     newName: newPath.split('/').pop(),

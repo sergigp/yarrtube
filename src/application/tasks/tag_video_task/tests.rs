@@ -221,6 +221,28 @@ fn it_should_send_the_saved_anthropic_tagging_settings() {
 }
 
 #[test]
+fn it_should_send_an_answer_schema_without_array_bounds() {
+    let db = TestDatabase::new();
+    let video = video();
+    seed(&db, &video);
+    let llm = llm(vec![reply(CHESS)]);
+
+    run(&task(&db, llm.clone()), &video).unwrap();
+
+    assert_eq!(
+        sent(&llm).format,
+        Some(serde_json::json!({
+            "type": "object",
+            "properties": {
+                "mood": {"type": "string", "enum": ["listen", "focus", "light", "unsure"]},
+                "topics": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["mood", "topics"],
+        }))
+    );
+}
+
+#[test]
 fn it_should_tag_a_video_with_its_mood_and_topics() {
     let db = TestDatabase::new();
     let video = Video {
