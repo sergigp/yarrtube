@@ -48,6 +48,7 @@ pub trait VideoPlayRecorderApi: Send + Sync {
 impl VideoPlayRecorderApi for VideoPlayRecorder {
     fn start(&self, video_id: &VideoId, origin: PlayOrigin) -> Result<VideoPlay, RecordPlayError> {
         let video = self.find_video(video_id)?;
+        let rewatch = video.watch.is_watched();
         self.ensure_visit_exists(&origin)?;
         self.video_play_repository
             .insert(&NewVideoPlay {
@@ -55,7 +56,7 @@ impl VideoPlayRecorderApi for VideoPlayRecorder {
                 youtube_id: video.youtube_id,
                 origin,
                 started_at: self.clock.now(),
-                rewatch: false,
+                rewatch,
             })
             .map_err(RecordPlayError::Repository)
     }

@@ -160,6 +160,22 @@ async fn it_should_record_an_impression() {
 }
 
 #[tokio::test]
+async fn it_should_record_a_wildcard_impression() {
+    let db = TestDatabase::new();
+    let impressions = SqliteHomeImpressionRepository::new(db.database());
+    seed_visit(&SqliteHomeVisitRepository::new(db.database()), now(), now());
+    seed_video(&db, "v1", "v1");
+
+    let response = record(recorder(&db), 1, request("rec-v1", "wildcard", 2)).await;
+
+    assert_eq!(response, Ok(StatusCode::NO_CONTENT));
+    assert_eq!(
+        impressions.list_seen_since(days_ago(1)).unwrap(),
+        vec![seen(1, "v1", "rec-v1", HomeRow::Wildcard, 2)]
+    );
+}
+
+#[tokio::test]
 async fn it_should_record_an_impression_in_a_mood_row() {
     let db = TestDatabase::new();
     let impressions = SqliteHomeImpressionRepository::new(db.database());
