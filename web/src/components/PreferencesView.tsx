@@ -14,6 +14,7 @@ import { useSavedFlash } from '@/hooks/useSavedFlash'
 type PreferenceKey =
   | 'categories_enabled'
   | 'home_show_new_for_you'
+  | 'home_show_moods'
   | 'home_show_continue_watching'
   | 'home_show_categories'
   | 'home_show_quick_watches'
@@ -54,6 +55,11 @@ const GROUPS: PreferenceGroup[] = [
         key: 'home_show_new_for_you',
         label: 'New for you',
         help: 'Fresh videos from the sources you keep up with.',
+      },
+      {
+        key: 'home_show_moods',
+        label: 'Just listen and Focus',
+        help: 'Videos to just listen to, and videos to focus on, picked by AI. Need AI tagging on.',
       },
       {
         key: 'home_show_continue_watching',

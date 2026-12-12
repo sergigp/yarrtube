@@ -54,6 +54,8 @@ function renderLibrary() {
     [`GET ${ANNOUNCEMENTS_URL}`]: [],
     'GET /api/videos/home': {
       new_for_you: [card],
+      listen: [],
+      focus: [],
       continue_watching: [],
       categories: [],
       quick_watches: [],

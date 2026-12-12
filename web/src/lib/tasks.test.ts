@@ -110,6 +110,18 @@ describe('describeTask', () => {
     ])
   })
 
+  it('describes a pending tagging', () => {
+    const task = aTask({ task_type: 'tag_video', payload: { video_title: 'Intro', channel_name: 'Chan' } })
+
+    expect(describeTask(task)).toBe('Tag Intro in Chan')
+  })
+
+  it('describes a running tag backfill', () => {
+    const task = aTask({ task_type: 'backfill_tags', status: 'running' })
+
+    expect(describeTask(task)).toBe('Queuing the tagging of untagged videos')
+  })
+
   it('never says pending or queued', () => {
     const descriptions = cases.map(([type, payload]) => describeTask(aTask({ task_type: type, payload })))
 

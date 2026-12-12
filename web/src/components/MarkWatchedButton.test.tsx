@@ -20,6 +20,8 @@ describe('MarkWatchedButton', () => {
       'GET /api/channels': channels,
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],

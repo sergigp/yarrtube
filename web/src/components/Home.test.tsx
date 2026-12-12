@@ -11,6 +11,7 @@ import {
   aHomeCategorySection,
   aHomeVideo,
   aNewForYouVideo,
+  aMoodVideo,
   aPlaylist,
   aPreferences,
   mockApi,
@@ -34,6 +35,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -53,6 +56,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [aHomeVideo({ title: 'Half Watched', position_seconds: 60 })],
         categories: [],
         quick_watches: [aHomeVideo({ title: 'Short One' })],
@@ -71,6 +76,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [aHomeVideo({ title: 'Half Watched', position_seconds: 60 })],
         categories: [
           aHomeCategorySection({
@@ -107,6 +114,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [aHomeCategorySection({ id: 'chess', name: 'Chess' })],
         quick_watches: [],
@@ -127,6 +136,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [aHomeCategorySection({ id: 'chess', name: 'Chess' })],
         quick_watches: [],
@@ -148,6 +159,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -166,6 +179,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [
           aHomeCategorySection({ name: 'Chess', videos: [aHomeVideo({ title: 'Rook Endgames' })] }),
@@ -186,6 +201,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -203,6 +220,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [aHomeVideo({ position_seconds: 60, duration_seconds: 600 })],
         categories: [],
         quick_watches: [],
@@ -232,6 +251,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -258,6 +279,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -292,6 +315,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -320,6 +345,8 @@ describe('Home', () => {
           ? { status: 500, error: 'boom' }
           : {
               new_for_you: [],
+              listen: [],
+              focus: [],
               continue_watching: [aHomeVideo({ title: 'Half Watched', position_seconds: 60 })],
               categories: [aHomeCategorySection({ name: 'Chess' })],
               quick_watches: [],
@@ -341,6 +368,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -358,6 +387,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': () => ({
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: marked ? [] : [halfWatched],
         categories: [],
         quick_watches: [],
@@ -390,6 +421,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': () => ({
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [],
         quick_watches: excluded ? [] : [aHomeVideo({ title: 'Bluey Short', source: bluey })],
@@ -418,6 +451,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -453,6 +488,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -474,6 +511,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [aHomeVideo({ title: 'Half Watched', position_seconds: 60 })],
         categories: [],
         quick_watches: [],
@@ -492,6 +531,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -512,6 +553,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [
           aHomeCategorySection({ id: 'chess', name: 'Chess', videos: [aHomeVideo({ title: 'Gambit' })] }),
@@ -550,6 +593,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -569,6 +614,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [chessVideo('Half Watched')],
         categories: [
           aHomeCategorySection({
@@ -601,6 +648,8 @@ describe('Home', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [aHomeVideo({ title: 'Half Watched' })],
         categories: [aHomeCategorySection({ name: 'Chess', videos: [aHomeVideo()] })],
         quick_watches: [aHomeVideo({ title: 'Short One' })],
@@ -701,6 +750,8 @@ describe('Home visits and impressions', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [aNewForYouVideo({ title: 'Just For Me' })],
+        listen: [],
+        focus: [],
         continue_watching: [aHomeVideo({ title: 'Half Watched', position_seconds: 60 })],
         categories: [],
         quick_watches: [],
@@ -736,6 +787,8 @@ describe('Home visits and impressions', () => {
           }),
           aNewForYouVideo({ title: 'Other', reason: { kind: 'wildcard' } }),
         ],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -755,6 +808,8 @@ describe('Home visits and impressions', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [aHomeVideo({ title: 'Half Watched', position_seconds: 60 })],
         categories: [],
         quick_watches: [aHomeVideo({ title: 'Short One' })],
@@ -772,6 +827,8 @@ describe('Home visits and impressions', () => {
     mockHomeApi({
       'GET /api/videos/home': {
         new_for_you: [],
+        listen: [],
+        focus: [],
         continue_watching: [],
         categories: [],
         quick_watches: [],
@@ -784,6 +841,73 @@ describe('Home visits and impressions', () => {
     await screen.findByText('Fresh Video')
     expect(screen.queryByText('New for you')).not.toBeInTheDocument()
   })
+  it('shows the mood rows right after "New for you"', async () => {
+    mockImpressions({
+      new_for_you: [aNewForYouVideo({ title: 'Just For Me' })],
+      listen: [aMoodVideo({ title: 'Long Talk' })],
+      focus: [aMoodVideo({ title: 'Deep Lecture' })],
+      continue_watching: [aHomeVideo({ title: 'Half Watched', position_seconds: 60 })],
+    })
+
+    renderWithProviders(<Home />)
+
+    await screen.findByText('Just For Me')
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(['New for you', '🎧 Just listen', '🧠 Focus', 'Continue watching'])
+  })
+
+  it('shows "Focus" first when "New for you" is empty', async () => {
+    mockImpressions({
+      focus: [aMoodVideo({ title: 'Deep Lecture' })],
+      latest: [aHomeVideo({ title: 'Fresh Video' })],
+    })
+
+    renderWithProviders(<Home />)
+
+    await screen.findByText('Deep Lecture')
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(['🧠 Focus', 'Latest videos'])
+  })
+
+  it('hides an empty mood row', async () => {
+    mockImpressions({ listen: [aMoodVideo({ title: 'Long Talk' })] })
+
+    renderWithProviders(<Home />)
+
+    await screen.findByText('Long Talk')
+    expect(screen.queryByRole('heading', { name: '🧠 Focus' })).not.toBeInTheDocument()
+  })
+
+  it('explains a mood card with its reason', async () => {
+    const source: HomeVideoSource = { ...aHomeVideo().source, name: 'GothamChess' }
+    mockImpressions({
+      listen: [
+        aMoodVideo({ title: 'Long Talk', source, reason: { kind: 'topic_affinity' } }),
+        aMoodVideo({ title: 'Other Talk' }),
+      ],
+    })
+
+    renderWithProviders(<Home />)
+
+    await screen.findByText('Long Talk')
+    expect(
+      screen.getByText('You often watch videos like this from GothamChess'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Good for listening')).toBeInTheDocument()
+  })
+
+  it('records a mood card impression with its row', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const fetch = mockImpressions({ listen: [aMoodVideo({ id: 'v1', title: 'Long Talk' })] })
+    renderWithProviders(<Home />)
+
+    showElement(await cardOf('Long Talk'))
+    await pass(1000)
+
+    expect(requestsTo(fetch, IMPRESSIONS)).toEqual([{ video_id: 'v1', row: 'listen', position: 0 }])
+  })
 })
 
 const IMPRESSIONS = '/api/home/visits/1/impressions'
@@ -793,6 +917,8 @@ function mockImpressions(sections: Partial<HomeVideos>) {
   return mockHomeApi({
     'GET /api/videos/home': {
       new_for_you: [],
+      listen: [],
+      focus: [],
       continue_watching: [],
       categories: [],
       quick_watches: [],

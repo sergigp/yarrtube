@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TasksView } from './TasksView'
 import {
+  aPreferences,
   aTask,
   heldUntilReleased,
   mockApi,
@@ -144,6 +145,30 @@ describe('TasksView', () => {
     expect(screen.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByText('Fetch the thumbnail of Intro in Chan')).toBeInTheDocument()
     expect(screen.queryByText('Sync watch state with Plex')).not.toBeInTheDocument()
+  })
+
+  it('describes a tagging and a tag backfill in the AI family', async () => {
+    mockApi({
+      'GET /api/tasks': [
+        aTask({
+          id: 1,
+          task_type: 'tag_video',
+          run_at: inMinutes(5),
+          payload: { video_id: 'rec1', video_title: 'Intro', channel_name: 'Chan' },
+        }),
+        aTask({ id: 2, task_type: 'backfill_tags', run_at: inMinutes(6) }),
+        aTask({ id: 3, task_type: 'update_ytdlp', run_at: inMinutes(45) }),
+      ],
+      'GET /api/preferences': aPreferences({ ai_enabled: true }),
+    })
+    renderWithProviders(<TasksView />)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: /^AI/ }))
+
+    expect(screen.getByText('Tag Intro in Chan')).toBeInTheDocument()
+    expect(screen.getByText('Queue the tagging of untagged videos')).toBeInTheDocument()
+    expect(screen.queryByText('Update yt-dlp')).not.toBeInTheDocument()
   })
 
   it('expands and collapses a batch of syncs, and syncs all of them now', async () => {

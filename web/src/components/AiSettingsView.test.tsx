@@ -23,7 +23,7 @@ describe('AiSettingsView', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('AI')
     expect(
       screen.getByText(
-        'Summaries and automatic categorization, run on a local Ollama server or on Anthropic.',
+        'Summaries, automatic categorization and mood tagging, run on a local Ollama server or on Anthropic.',
       ),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'AI guide' })).toHaveAttribute(
@@ -313,6 +313,107 @@ describe('AiSettingsView', () => {
     expect(screen.getByRole('spinbutton', { name: 'Categorization context length' })).toHaveValue(4096)
     expect(screen.getByRole('spinbutton', { name: 'Categorization temperature' })).toHaveValue(0)
     expect(screen.getByRole('switch', { name: 'Categorization thinking' })).toBeChecked()
+  })
+
+  it('shows the tagging defaults for Ollama', async () => {
+    mockApi({ 'GET /api/preferences': aPreferences() })
+
+    renderWithProviders(<AiSettingsView />)
+
+    const section = within(await screen.findByRole('group', { name: 'Tagging' }))
+    expect(section.getByRole('switch', { name: 'Tagging' })).toBeChecked()
+    expect(
+      section.getByText(
+        "Tag new videos by mood and topic for the home's Just listen and Focus rows. One small call per video.",
+      ),
+    ).toBeInTheDocument()
+    expect(section.getByRole('textbox', { name: 'Tagging model' })).toHaveValue('qwen3:4b')
+    expect(section.getByRole('spinbutton', { name: 'Tagging context length' })).toHaveValue(8192)
+    expect(screen.getAllByRole('group').at(-1)).toHaveAccessibleName('Tagging')
+  })
+
+  it('shows the Anthropic tagging settings', async () => {
+    mockApi({
+      'GET /api/preferences': onAnthropic(),
+      'GET /api/llm/anthropic': anAnthropicServer(),
+    })
+
+    renderWithProviders(<AiSettingsView />)
+
+    expect(await screen.findByRole('combobox', { name: 'Tagging model' })).toHaveValue(
+      'claude-haiku-5-5',
+    )
+    const effort = screen.getByRole('radiogroup', { name: 'Tagging effort' })
+    expect(within(effort).getByRole('radio', { name: 'Low' })).toBeChecked()
+    expect(
+      screen.queryByRole('spinbutton', { name: 'Tagging context length' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('saves the Anthropic tagging model', async () => {
+    const saved = onAnthropic()
+    const fetchMock = mockApi({
+      'GET /api/preferences': saved,
+      'GET /api/llm/anthropic': anAnthropicServer(),
+      'PATCH /api/preferences': { ...saved, anthropic_tagging_model: 'claude-sonnet-5-5' },
+    })
+    renderWithProviders(<AiSettingsView />)
+    const user = userEvent.setup()
+
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: 'Tagging model' }),
+      'claude-sonnet-5-5',
+    )
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+    expect(patchBodies(fetchMock)).toEqual([{ anthropic_tagging_model: 'claude-sonnet-5-5' }])
+  })
+
+  it('saves the tagging context length', async () => {
+    const fetchMock = mockApi({
+      'GET /api/preferences': aPreferences({ ai_enabled: true }),
+      'PATCH /api/preferences': aPreferences({ tagging_context_length: 4096 }),
+    })
+    renderWithProviders(<AiSettingsView />)
+    const user = userEvent.setup()
+
+    const length = await screen.findByRole('spinbutton', { name: 'Tagging context length' })
+    await user.clear(length)
+    await user.type(length, '4096')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+    expect(patchBodies(fetchMock)).toEqual([{ tagging_context_length: 4096 }])
+  })
+
+  it('turns tagging off', async () => {
+    const fetchMock = mockApi({
+      'GET /api/preferences': aPreferences({ ai_enabled: true }),
+      'PATCH /api/preferences': aPreferences({ ai_enabled: true, tagging_enabled: false }),
+    })
+    renderWithProviders(<AiSettingsView />)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('switch', { name: 'Tagging' }))
+
+    expect(screen.getByRole('textbox', { name: 'Tagging model' })).toBeDisabled()
+    expect(
+      screen.queryByRole('spinbutton', { name: 'Tagging context length' }),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+    expect(patchBodies(fetchMock)).toEqual([{ tagging_enabled: false }])
+  })
+
+  it('disables the tagging card while AI is off', async () => {
+    mockApi({ 'GET /api/preferences': aPreferences() })
+
+    renderWithProviders(<AiSettingsView />)
+
+    expect(await screen.findByRole('switch', { name: 'Tagging' })).toBeDisabled()
+    expect(screen.getByRole('textbox', { name: 'Tagging model' })).toBeDisabled()
+    expect(screen.getByRole('spinbutton', { name: 'Tagging context length' })).toBeDisabled()
   })
 
   it('saves only the changed categorization fields', async () => {

@@ -16,6 +16,7 @@ import type {
   CreatedCategory,
   HomeCategorySection,
   HomeVideo,
+  MoodVideo,
   NewForYouVideo,
   AnthropicModel,
   AnthropicServer,
@@ -273,6 +274,10 @@ export function aNewForYouVideo(overrides: Partial<NewForYouVideo> = {}): NewFor
   return { ...aHomeVideo(), reason: { kind: 'fresh_from_followed' }, ...overrides }
 }
 
+export function aMoodVideo(overrides: Partial<MoodVideo> = {}): MoodVideo {
+  return { ...aHomeVideo(), reason: { kind: 'mood' }, ...overrides }
+}
+
 export function aVideoCategoryChoice(
   overrides: Partial<VideoCategoryChoice> = {},
 ): VideoCategoryChoice {
@@ -386,6 +391,12 @@ export function aPreferences(overrides: Partial<Preferences> = {}): Preferences 
     home_show_quick_watches: true,
     home_show_latest: true,
     home_show_new_for_you: true,
+    home_show_moods: true,
+    tagging_enabled: true,
+    tagging_model: 'qwen3:4b',
+    tagging_context_length: 8192,
+    anthropic_tagging_model: 'claude-haiku-5-5',
+    anthropic_tagging_effort: 'low',
     theme: 'light',
     ai_enabled: false,
     ollama_url: null,

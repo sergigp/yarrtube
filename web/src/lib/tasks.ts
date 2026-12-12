@@ -30,6 +30,10 @@ function taskAction(task: Task): [base: string, ing: string, rest: string] | nul
       return ['Summarize', 'Summarizing', videoAndSource(payload, 'in')]
     case 'categorize_video':
       return ['Categorize', 'Categorizing', videoAndSource(payload, 'in')]
+    case 'tag_video':
+      return ['Tag', 'Tagging', videoAndSource(payload, 'in')]
+    case 'backfill_tags':
+      return ['Queue', 'Queuing', 'the tagging of untagged videos']
     case 'sync_video':
       return ['Sync', 'Syncing', videoAndSource(payload, 'in')]
     case 'sync_plex_watch_state':
@@ -74,6 +78,8 @@ const FAMILY_BY_TYPE: Record<string, TaskFamily> = {
   sync_video: 'syncs',
   summarize_video: 'ai',
   categorize_video: 'ai',
+  tag_video: 'ai',
+  backfill_tags: 'ai',
 }
 
 /** A task's family; AI tasks are Plex & upkeep unless `aiEnabled`. */
@@ -95,6 +101,8 @@ const KIND_BY_TYPE: Record<string, TaskKind> = {
   sync_video: 'sync',
   summarize_video: 'ai',
   categorize_video: 'ai',
+  tag_video: 'ai',
+  backfill_tags: 'ai',
   delete_video_file: 'delete',
   delete_playlist_files: 'delete',
   delete_channel_files: 'delete',
@@ -161,6 +169,7 @@ const PER_VIDEO_TYPES = new Set([
   'upgrade_quality',
   'summarize_video',
   'categorize_video',
+  'tag_video',
   'sync_video',
 ])
 
