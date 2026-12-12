@@ -14,5 +14,5 @@ export function reasonText(reason: NewForYouReason, sourceName: string): string 
 
 /** The row a "New for you" card records its impressions and plays with. */
 export function newForYouRow(reason: NewForYouReason): HomeRow {
-  return 'new_for_you'
+  return reason.kind === 'wildcard' ? 'wildcard' : 'new_for_you'
 }

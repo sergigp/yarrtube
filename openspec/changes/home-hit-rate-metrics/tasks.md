@@ -17,7 +17,7 @@
 
 ## Adapters
 
-- [ ] `sqlite_video_play_repository.rs`: `it_should_round_trip_a_half_watched_rewatch`, `it_should_list_plays_started_since` pass.
+- [x] `sqlite_video_play_repository.rs`: `it_should_round_trip_a_half_watched_rewatch`, `it_should_list_plays_started_since` pass.
 - [ ] `sqlite_home_visit_repository.rs`: `it_should_list_visits_started_since` passes.
 - [ ] `sqlite_home_impression_repository.rs`: `it_should_round_trip_a_wildcard_impression` passes.
 

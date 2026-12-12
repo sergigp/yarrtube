@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { NewForYouReason } from '@/api/types'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AppShell } from './App'
@@ -37,11 +38,12 @@ function renderShell({
 }
 
 /** The app on a home whose first "New for you" card is a video of channel "chan". */
-function renderLibrary() {
+function renderLibrary(reason: NewForYouReason = { kind: 'fresh_from_followed' }) {
   const channel = aChannel({ id: 'chan' })
   const card = aNewForYouVideo({
     id: 'v1',
     title: 'Rook Endgames',
+    reason,
     source: { kind: 'channel', id: 'chan', name: 'Chan', path: 'chan', avatar_filename: null },
   })
   const fetchMock = mockApi({
@@ -93,6 +95,19 @@ describe('AppShell', () => {
     await user.click(await screen.findByRole('link', { name: 'Rook Endgames' }))
 
     await expectPlay(fetchMock, { origin: 'home', visit_id: 1, row: 'new_for_you', position: 0 })
+  })
+
+  it('records a play from the wildcard card with the wildcard row', async () => {
+    const fetchMock = renderLibrary({ kind: 'wildcard' })
+    const user = userEvent.setup()
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith('/api/home/visits', expect.anything()),
+    )
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+    await user.click(await screen.findByRole('link', { name: 'Rook Endgames' }))
+
+    await expectPlay(fetchMock, { origin: 'home', visit_id: 1, row: 'wildcard', position: 0 })
   })
 
   it('records a play from search', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reasonText } from './newForYouReason'
+import { newForYouRow, reasonText } from './newForYouReason'
 
 describe('reasonText', () => {
   it('names the source most of whose videos are watched', () => {
@@ -16,5 +16,16 @@ describe('reasonText', () => {
 
   it('calls the wildcard something different', () => {
     expect(reasonText({ kind: 'wildcard' }, 'GothamChess')).toBe('Something different')
+  })
+})
+
+describe('newForYouRow', () => {
+  it('gives the wildcard card its own row', () => {
+    expect(newForYouRow({ kind: 'wildcard' })).toBe('wildcard')
+  })
+
+  it('keeps every other card in new for you', () => {
+    expect(newForYouRow({ kind: 'fresh_from_followed' })).toBe('new_for_you')
+    expect(newForYouRow({ kind: 'high_affinity', watched_share: 0.8 })).toBe('new_for_you')
   })
 })
