@@ -193,9 +193,7 @@ async fn it_should_record_a_category_impression_with_its_category() {
 
 #[tokio::test]
 async fn it_should_fail_to_record_an_impression_if_category_missing() {
-    let db = TestDatabase::new();
-
-    let response = record(recorder(&db), 1, request("rec-v1", "category", 0)).await;
+    let response = record(any_recorder(), 1, request("rec-v1", "category", 0)).await;
 
     assert_eq!(
         response,
@@ -207,9 +205,7 @@ async fn it_should_fail_to_record_an_impression_if_category_missing() {
 
 #[tokio::test]
 async fn it_should_fail_to_record_an_impression_if_row_unknown() {
-    let db = TestDatabase::new();
-
-    let response = record(recorder(&db), 1, request("rec-v1", "sidebar", 0)).await;
+    let response = record(any_recorder(), 1, request("rec-v1", "sidebar", 0)).await;
 
     assert_eq!(
         response,
@@ -312,6 +308,24 @@ fn recorder(db: &TestDatabase) -> HomeVisitRecorder {
         Arc::new(SqliteVideoPlayRepository::new(db.database())),
         Arc::new(SqliteVideoRepository::new(db.database())),
         Arc::new(FixedClock(now())),
+    )
+}
+
+/// A recorder for tests whose request is rejected before reaching it, on an
+/// unmigrated in-memory database.
+fn any_recorder() -> HomeVisitRecorder {
+    HomeVisitRecorder::new(
+        Arc::new(SqliteHomeVisitRepository::new(unused_connection())),
+        Arc::new(SqliteHomeImpressionRepository::new(unused_connection())),
+        Arc::new(SqliteVideoPlayRepository::new(unused_connection())),
+        Arc::new(SqliteVideoRepository::new(unused_connection())),
+        Arc::new(FixedClock(now())),
+    )
+}
+
+fn unused_connection() -> crate::infrastructure::shared::sqlite_connection::Database {
+    crate::infrastructure::shared::sqlite_connection::Database::single(
+        rusqlite::Connection::open_in_memory().unwrap(),
     )
 }
 

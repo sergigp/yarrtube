@@ -8900,8 +8900,7 @@ async fn it_should_record_a_play_from_the_home_with_its_spot() {
 
 #[tokio::test]
 async fn it_should_fail_to_record_a_home_play_if_visit_missing() {
-    let db = TestDatabase::new();
-    let recorder = video_play_recorder(db.database(), watched_timestamp());
+    let recorder = video_play_recorder(unused_connection(), watched_timestamp());
     let request = StartPlayRequest {
         visit_id: None,
         ..home_play_request(1)
@@ -8919,8 +8918,7 @@ async fn it_should_fail_to_record_a_home_play_if_visit_missing() {
 
 #[tokio::test]
 async fn it_should_fail_to_record_a_play_if_origin_unknown() {
-    let db = TestDatabase::new();
-    let recorder = video_play_recorder(db.database(), watched_timestamp());
+    let recorder = video_play_recorder(unused_connection(), watched_timestamp());
 
     let response = start_play(recorder, "rec-vid1", play_request("plex")).await;
 

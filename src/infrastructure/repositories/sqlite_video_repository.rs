@@ -784,10 +784,10 @@ mod tests {
     use crate::domain::channel_video::ChannelVideo;
     use crate::domain::playlist::PlaylistId;
     use crate::domain::playlist_video::PlaylistVideo;
-    use crate::domain::video::WatchedVia;
     use crate::domain::video::{
         Chapters, DownloadFailure, DownloadedQuality, PlaylistEpisodeNumber, Thumbnail,
     };
+    use crate::domain::video::{WatchState, WatchedVia};
     use crate::infrastructure::repositories::sqlite_channel_video_repository::{
         ChannelVideoRepository, SqliteChannelVideoRepository,
     };
@@ -1764,6 +1764,52 @@ mod tests {
         assert_eq!(repo.list_favorites().unwrap(), vec![first, second]);
     }
 
+    #[test]
+    fn it_should_round_trip_how_a_video_became_watched() {
+        let repo = repo();
+        let now = DateTime::<Utc>::from_timestamp(1_000, 0).unwrap();
+        let videos: Vec<Video> = [
+            WatchedVia::Playback,
+            WatchedVia::Manual,
+            WatchedVia::Bulk,
+            WatchedVia::Plex,
+        ]
+        .into_iter()
+        .map(|via| {
+            Video::create(YoutubeVideoId::new(via.as_str()).unwrap(), "Video", now)
+                .mark_watched(now, via)
+        })
+        .collect();
+
+        videos.iter().for_each(|video| repo.insert(video).unwrap());
+
+        assert_eq!(
+            videos
+                .iter()
+                .map(|video| repo.find(&video.id).unwrap().unwrap().watch)
+                .collect::<Vec<_>>(),
+            videos.iter().map(|video| video.watch).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn it_should_read_an_old_watch_without_its_kind() {
+        let repo = repo();
+        let now = DateTime::<Utc>::from_timestamp(1_000, 0).unwrap();
+        let watched = Video {
+            watch: WatchState {
+                watched_via: None,
+                ..WatchState::unwatched().mark_watched(now, WatchedVia::Manual)
+            },
+            ..Video::create(YoutubeVideoId::new("vid1").unwrap(), "Video", now)
+        };
+        repo.insert(&watched).unwrap();
+
+        let read = repo.find(&watched.id).unwrap().unwrap().watch;
+
+        assert_eq!((read.watched_at, read.watched_via), (Some(now), None));
+    }
+
     fn downloaded(title: &str, created_at_seconds: i64) -> Video {
         let created_at = DateTime::<Utc>::from_timestamp(created_at_seconds, 0).unwrap();
         Video::create(YoutubeVideoId::new("yt1").unwrap(), title, created_at)
@@ -1818,51 +1864,5 @@ mod tests {
 
     fn fixed_timestamp() -> DateTime<Utc> {
         DateTime::<Utc>::from_timestamp(1_700_000_000, 0).unwrap()
-    }
-
-    #[test]
-    fn it_should_round_trip_how_a_video_became_watched() {
-        let repo = repo();
-        let now = DateTime::<Utc>::from_timestamp(1_000, 0).unwrap();
-        let videos: Vec<Video> = [
-            WatchedVia::Playback,
-            WatchedVia::Manual,
-            WatchedVia::Bulk,
-            WatchedVia::Plex,
-        ]
-        .into_iter()
-        .map(|via| {
-            Video::create(YoutubeVideoId::new(via.as_str()).unwrap(), "Video", now)
-                .mark_watched(now, via)
-        })
-        .collect();
-
-        videos.iter().for_each(|video| repo.insert(video).unwrap());
-
-        assert_eq!(
-            videos
-                .iter()
-                .map(|video| repo.find(&video.id).unwrap().unwrap().watch)
-                .collect::<Vec<_>>(),
-            videos.iter().map(|video| video.watch).collect::<Vec<_>>()
-        );
-    }
-
-    #[test]
-    fn it_should_read_an_old_watch_without_its_kind() {
-        let repo = repo();
-        let now = DateTime::<Utc>::from_timestamp(1_000, 0).unwrap();
-        let watched = Video::create(YoutubeVideoId::new("vid1").unwrap(), "Video", now)
-            .mark_watched(now, WatchedVia::Manual);
-        repo.insert(&watched).unwrap();
-        repo.db
-            .write()
-            .unwrap()
-            .execute("UPDATE videos SET watched_via = NULL", [])
-            .unwrap();
-
-        let read = repo.find(&watched.id).unwrap().unwrap().watch;
-
-        assert_eq!((read.watched_at, read.watched_via), (Some(now), None));
     }
 }
