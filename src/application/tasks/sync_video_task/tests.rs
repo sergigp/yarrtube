@@ -3189,6 +3189,85 @@ fn it_should_schedule_nothing_for_a_discarded_video() {
     assert_eq!(task_repository.list_non_completed().unwrap(), vec![]);
 }
 
+#[test]
+fn it_should_schedule_the_tagging_of_a_downloaded_video() {
+    assert!(tagging_scheduled(downloaded_video(), tagging_on()));
+}
+
+#[test]
+fn it_should_schedule_the_tagging_of_an_old_unwatched_video() {
+    let video = Video {
+        synced_at: Some(fixed_timestamp() - chrono::Duration::days(700)),
+        ..downloaded_video()
+    };
+
+    assert!(tagging_scheduled(video, tagging_on()));
+}
+
+#[test]
+fn it_should_schedule_the_tagging_of_a_recently_published_watched_video() {
+    let video = downloaded_video().mark_watched(fixed_timestamp(), WatchedVia::Manual);
+
+    assert!(tagging_scheduled(video, tagging_on()));
+}
+
+#[test]
+fn it_should_not_schedule_tagging_before_the_download() {
+    assert!(!tagging_scheduled(my_video(), tagging_on()));
+}
+
+#[test]
+fn it_should_not_schedule_tagging_for_a_playlist_excluded_from_home() {
+    let db = TestDatabase::new();
+    let video = downloaded_video();
+    let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
+    video_repository.insert(&video).unwrap();
+    SqlitePlaylistRepository::new(db.database())
+        .insert(&my_playlist().with_exclude_from_home(true))
+        .unwrap();
+    SqlitePlaylistVideoRepository::new(db.database())
+        .save(&PlaylistVideo::create(
+            my_playlist_id(),
+            video.id.clone(),
+            1,
+            fixed_timestamp(),
+        ))
+        .unwrap();
+
+    assert!(!sync_and_find_tagging(&db, &video, tagging_on()));
+}
+
+#[test]
+fn it_should_not_schedule_tagging_of_a_watched_video_published_over_90_days_ago() {
+    let video = Video {
+        synced_at: Some(fixed_timestamp() - chrono::Duration::days(120)),
+        ..downloaded_video()
+    }
+    .mark_watched(fixed_timestamp(), WatchedVia::Manual);
+
+    assert!(!tagging_scheduled(video, tagging_on()));
+}
+
+#[test]
+fn it_should_not_schedule_tagging_while_tagging_is_unavailable() {
+    let off = Preferences {
+        tagging: TaggingSettings {
+            enabled: false,
+            ..TaggingSettings::default()
+        },
+        ..tagging_on()
+    };
+
+    assert!(!tagging_scheduled(downloaded_video(), off));
+}
+
+#[test]
+fn it_should_not_schedule_a_done_tagging() {
+    let video = downloaded_video().mark_tagged(fixed_timestamp());
+
+    assert!(!tagging_scheduled(video, tagging_on()));
+}
+
 /// A sync task for a video whose file `DOWNLOADED_FILENAME` is on disk.
 fn sync_task_of_downloaded_video(
     db: &TestDatabase,
@@ -3636,85 +3715,6 @@ fn video_categorizer(database: Database) -> Arc<VideoCategorizer> {
         Arc::new(SqliteVideoRepository::new(database.clone())),
         categorization_resetter(database),
     ))
-}
-
-#[test]
-fn it_should_schedule_the_tagging_of_a_downloaded_video() {
-    assert!(tagging_scheduled(downloaded_video(), tagging_on()));
-}
-
-#[test]
-fn it_should_schedule_the_tagging_of_an_old_unwatched_video() {
-    let video = Video {
-        synced_at: Some(fixed_timestamp() - chrono::Duration::days(700)),
-        ..downloaded_video()
-    };
-
-    assert!(tagging_scheduled(video, tagging_on()));
-}
-
-#[test]
-fn it_should_schedule_the_tagging_of_a_recently_published_watched_video() {
-    let video = downloaded_video().mark_watched(fixed_timestamp(), WatchedVia::Manual);
-
-    assert!(tagging_scheduled(video, tagging_on()));
-}
-
-#[test]
-fn it_should_not_schedule_tagging_before_the_download() {
-    assert!(!tagging_scheduled(my_video(), tagging_on()));
-}
-
-#[test]
-fn it_should_not_schedule_tagging_for_a_playlist_excluded_from_home() {
-    let db = TestDatabase::new();
-    let video = downloaded_video();
-    let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
-    video_repository.insert(&video).unwrap();
-    SqlitePlaylistRepository::new(db.database())
-        .insert(&my_playlist().with_exclude_from_home(true))
-        .unwrap();
-    SqlitePlaylistVideoRepository::new(db.database())
-        .save(&PlaylistVideo::create(
-            my_playlist_id(),
-            video.id.clone(),
-            1,
-            fixed_timestamp(),
-        ))
-        .unwrap();
-
-    assert!(!sync_and_find_tagging(&db, &video, tagging_on()));
-}
-
-#[test]
-fn it_should_not_schedule_tagging_of_a_watched_video_published_over_90_days_ago() {
-    let video = Video {
-        synced_at: Some(fixed_timestamp() - chrono::Duration::days(120)),
-        ..downloaded_video()
-    }
-    .mark_watched(fixed_timestamp(), WatchedVia::Manual);
-
-    assert!(!tagging_scheduled(video, tagging_on()));
-}
-
-#[test]
-fn it_should_not_schedule_tagging_while_tagging_is_unavailable() {
-    let off = Preferences {
-        tagging: TaggingSettings {
-            enabled: false,
-            ..TaggingSettings::default()
-        },
-        ..tagging_on()
-    };
-
-    assert!(!tagging_scheduled(downloaded_video(), off));
-}
-
-#[test]
-fn it_should_not_schedule_a_done_tagging() {
-    let video = downloaded_video().mark_tagged(fixed_timestamp());
-
-    assert!(!tagging_scheduled(video, tagging_on()));
 }
 
 fn tagging_on() -> Preferences {

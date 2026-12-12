@@ -102,7 +102,17 @@ fn it_should_tag_a_video_without_a_summary() {
     run(&task(&db, llm.clone()), &video).unwrap();
 
     assert!(!sent(&llm).user.contains("Summary:"));
-    assert_eq!(tags(&db).len(), 1);
+    assert_eq!(
+        tags(&db),
+        vec![VideoTags {
+            video_id: video.id.clone(),
+            mood: Some(Mood::Listen),
+            topics: topics(&["chess", "world-championship"]),
+            decided_by: TagAuthor::Ai,
+            model: "qwen3:4b".to_string(),
+            tagged_at: now(),
+        }]
+    );
 }
 
 #[test]
@@ -141,7 +151,10 @@ fn it_should_send_only_the_150_most_used_topics() {
 
     let user = sent(&llm).user;
     let listed = user.split("when it fits): ").nth(1).unwrap();
-    assert_eq!(listed.split(", ").count(), 150);
+    assert_eq!(
+        listed.split(", ").map(str::to_string).collect::<Vec<_>>(),
+        (0..150).map(|i| format!("t{i:03}")).collect::<Vec<_>>()
+    );
 }
 
 #[test]
