@@ -1,7 +1,9 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useCategories, useCategoriesShown, usePreferences, useRecentVideos } from '@/api/queries'
-import type { HomeVideo } from '@/api/types'
+import { recordHomeImpression } from '@/api/client'
+import type { HomeRow, HomeVideo } from '@/api/types'
+import { useHomeVisit } from '@/hooks/useHomeVisit'
 import type { VideoGridLayout } from '@/lib/videoGridLayout'
 import type { CategoryChip } from './CategoryChips'
 import { VideoGrid } from './VideoGrid'
@@ -18,6 +20,7 @@ interface HomeSectionProps {
   /** Category chips for the cards, on the sections mixing categories. */
   chips?: Map<string, CategoryChip>
   hideWhenEmpty?: boolean
+  onCardSeen?: (video: HomeVideo, index: number) => void
 }
 
 /**
@@ -34,6 +37,7 @@ function HomeSection({
   layout,
   chips,
   hideWhenEmpty,
+  onCardSeen,
 }: HomeSectionProps) {
   if (hideWhenEmpty && (error || !videos || videos.length === 0)) {
     return null
@@ -62,7 +66,7 @@ function HomeSection({
           Failed to load {name}: {error.message}
         </p>
       )}
-      {!error && videos && <VideoGrid videos={videos} chips={chips} layout={layout} />}
+      {!error && videos && <VideoGrid videos={videos} chips={chips} layout={layout} onCardSeen={onCardSeen} />}
     </section>
   )
 }
@@ -85,6 +89,29 @@ function HomeSkeleton() {
       </div>
     </Busy>
   )
+}
+
+/**
+ * Records each card seen during the visit, once per YouTube video. Gives a
+ * row's `onCardSeen`, none until the visit is known.
+ */
+function useImpressions(visitId: number | undefined) {
+  const recorded = useRef(new Set<string>())
+  return (row: HomeRow, categoryId?: string) =>
+    visitId === undefined
+      ? undefined
+      : (video: HomeVideo, index: number) => {
+          if (recorded.current.has(video.youtube_id)) {
+            return
+          }
+          recorded.current.add(video.youtube_id)
+          recordHomeImpression(video.id, {
+            visit_id: visitId,
+            row,
+            position: index,
+            category_id: categoryId,
+          }).catch(() => {})
+        }
 }
 
 /**
@@ -136,6 +163,8 @@ export function Home() {
         : undefined,
     [categories, withCategories],
   )
+  const visitId = useHomeVisit()
+  const impressionsOf = useImpressions(visitId)
   // Shown until the preferences say otherwise, as before they existed.
   const showLatest = preferences?.home_show_latest !== false
   // "Latest videos" stands in for an empty home, so it only hides when
@@ -144,7 +173,8 @@ export function Home() {
   const othersHaveVideos =
     !!home &&
     !error &&
-    (home.continue_watching.length > 0 ||
+    (home.new_for_you.length > 0 ||
+      home.continue_watching.length > 0 ||
       categorySections.some((category) => category.videos.length > 0) ||
       home.quick_watches.length > 0)
 
@@ -155,9 +185,20 @@ export function Home() {
   return (
     <div className="flex min-w-0 flex-col gap-5 sm:gap-10">
       <HomeSection
+        title="New for you"
+        name="new videos for you"
+        videos={home?.new_for_you}
+        error={error}
+        layout="shelf"
+        chips={chips}
+        onCardSeen={impressionsOf('new_for_you')}
+        hideWhenEmpty
+      />
+      <HomeSection
         title="Continue watching"
         name="continue watching videos"
         videos={home?.continue_watching}
+        onCardSeen={impressionsOf('continue_watching')}
         error={error}
         layout="shelf"
         chips={chips}
@@ -170,6 +211,7 @@ export function Home() {
           href={`/categories/${encodeURIComponent(category.id)}`}
           name={`${category.name} videos`}
           videos={category.videos}
+          onCardSeen={impressionsOf('category', category.id)}
           error={error}
           layout="shelf"
           hideWhenEmpty
@@ -179,6 +221,7 @@ export function Home() {
         title="Quick watches"
         name="quick watches"
         videos={home?.quick_watches}
+        onCardSeen={impressionsOf('quick_watches')}
         error={error}
         layout="shelf"
         chips={chips}
@@ -189,6 +232,7 @@ export function Home() {
           title="Latest videos"
           name="recent videos"
           videos={home?.latest}
+          onCardSeen={impressionsOf('latest')}
           error={error}
           layout="feed"
           chips={chips}

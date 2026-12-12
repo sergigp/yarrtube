@@ -1,6 +1,7 @@
 // jsdom has no layout, so no IntersectionObserver: this one reports what a
 // test says is in view.
 const observers = new Set<IntersectionObserverStub>()
+const visible = new Set<Element>()
 
 export class IntersectionObserverStub {
   private readonly elements = new Set<Element>()
@@ -14,6 +15,10 @@ export class IntersectionObserverStub {
 
   observe(element: Element): void {
     this.elements.add(element)
+    // Like the real one, it says at once where the element is.
+    if (visible.has(element)) {
+      this.report(element, 1)
+    }
   }
 
   unobserve(element: Element): void {
@@ -39,14 +44,17 @@ export class IntersectionObserverStub {
 
 /** Scrolls `element` fully into view. */
 export function showElement(element: Element): void {
+  visible.add(element)
   observers.forEach((observer) => observer.report(element, 1))
 }
 
 /** Scrolls `element` out of view. */
 export function hideElement(element: Element): void {
+  visible.delete(element)
   observers.forEach((observer) => observer.report(element, 0))
 }
 
 export function resetIntersections(): void {
   observers.clear()
+  visible.clear()
 }

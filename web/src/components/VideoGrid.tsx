@@ -1,7 +1,9 @@
+import type { ComponentProps } from 'react'
 import { Play } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { videoMediaUrl, avatarMediaUrl } from '@/api/client'
 import type { HomeVideo } from '@/api/types'
+import { useCardImpression } from '@/hooks/useCardImpression'
 import type { PlayOriginState } from '@/lib/playOrigin'
 import { formatAge } from '@/lib/relativeAge'
 import { videoPathInSource } from '@/lib/videoPath'
@@ -50,6 +52,7 @@ export function VideoGrid({
   videoPathOf,
   labelOf,
   keptOf,
+  onCardSeen,
 }: VideoGridProps) {
   if (videos.length === 0) {
     return <p className="text-sm text-muted-foreground">No videos synced yet.</p>
@@ -66,7 +69,8 @@ export function VideoGrid({
         const age = formatAge(video.published_at)
         const kept = keptOf?.(video) ?? false
         return (
-          <li
+          <CardItem
+            onSeen={onCardSeen && (() => onCardSeen(video, index))}
             key={`${video.source.kind}:${video.source.id}:${video.id}`}
             // Frameless. The title's link is stretched over the whole card, so a
             // click anywhere opens the video; the source link, the quick action
@@ -173,11 +177,17 @@ export function VideoGrid({
                 />
               </div>
             </div>
-          </li>
+          </CardItem>
         )
       })}
     </ul>
   )
+}
+
+/** A card's list item, reporting once it has been seen. */
+function CardItem({ onSeen, ...props }: ComponentProps<'li'> & { onSeen?: () => void }) {
+  const ref = useCardImpression(onSeen)
+  return <li ref={ref} {...props} />
 }
 
 /** A play icon over the thumbnail while the card is hovered, under a dimming scrim. */
