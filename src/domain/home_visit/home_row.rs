@@ -5,6 +5,7 @@ use crate::domain::shared::ValidationError;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HomeRow {
     NewForYou,
+    Wildcard,
     ContinueWatching,
     Category(CategoryId),
     QuickWatches,
@@ -35,6 +36,7 @@ impl HomeRow {
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::NewForYou => "new_for_you",
+            Self::Wildcard => "wildcard",
             Self::ContinueWatching => "continue_watching",
             Self::Category(_) => "category",
             Self::QuickWatches => "quick_watches",
@@ -48,6 +50,7 @@ impl HomeRow {
         match self {
             Self::Category(id) => Some(id),
             Self::NewForYou
+            | Self::Wildcard
             | Self::ContinueWatching
             | Self::QuickWatches
             | Self::Latest

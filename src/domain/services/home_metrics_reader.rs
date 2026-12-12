@@ -1,0 +1,58 @@
+use crate::domain::home_metrics::{HomeMetrics, MetricsWeeks, ReadHomeMetricsError, TopRowNeglect};
+use crate::domain::services::{HomeSignalsReader, VideoSearcher};
+use crate::infrastructure::repositories::sqlite_home_impression_repository::HomeImpressionRepository;
+use crate::infrastructure::repositories::sqlite_home_visit_repository::HomeVisitRepository;
+use crate::infrastructure::repositories::sqlite_video_play_repository::VideoPlayRepository;
+use crate::infrastructure::shared::system_clock::Clock;
+use std::sync::Arc;
+
+#[derive(Clone)]
+pub struct HomeMetricsReader {
+    home_visit_repository: Arc<dyn HomeVisitRepository>,
+    home_impression_repository: Arc<dyn HomeImpressionRepository>,
+    video_play_repository: Arc<dyn VideoPlayRepository>,
+    video_searcher: VideoSearcher,
+    home_signals_reader: HomeSignalsReader,
+    clock: Arc<dyn Clock>,
+}
+
+impl HomeMetricsReader {
+    pub fn new(
+        home_visit_repository: Arc<dyn HomeVisitRepository>,
+        home_impression_repository: Arc<dyn HomeImpressionRepository>,
+        video_play_repository: Arc<dyn VideoPlayRepository>,
+        video_searcher: VideoSearcher,
+        home_signals_reader: HomeSignalsReader,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            home_visit_repository,
+            home_impression_repository,
+            video_play_repository,
+            video_searcher,
+            home_signals_reader,
+            clock,
+        }
+    }
+}
+
+pub trait HomeMetricsReaderApi: Send + Sync {
+    /// The hit rate per week and the supporting measures over the last
+    /// `weeks` x 7 days.
+    fn read(&self, weeks: MetricsWeeks) -> Result<HomeMetrics, ReadHomeMetricsError>;
+}
+
+impl HomeMetricsReaderApi for HomeMetricsReader {
+    fn read(&self, weeks: MetricsWeeks) -> Result<HomeMetrics, ReadHomeMetricsError> {
+        Ok(HomeMetrics {
+            weeks: Vec::new(),
+            rows: Vec::new(),
+            positions: Vec::new(),
+            top_row: TopRowNeglect {
+                seen: 0,
+                ignored: 0,
+            },
+            catch_up: Vec::new(),
+        })
+    }
+}

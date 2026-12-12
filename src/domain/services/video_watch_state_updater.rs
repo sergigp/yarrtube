@@ -117,7 +117,15 @@ impl VideoWatchStateUpdaterApi for VideoWatchStateUpdater {
         let watched = self.apply_report(&copies, position, reported_duration, was_watched)?;
         let stale = !was_watched && watched_before;
         if let Some(play) = play.filter(|_| !stale) {
-            self.record_play_progress(play, position, !watched_before && watched)?;
+            let duration_seconds = copies
+                .first()
+                .and_then(|copy| copy.known_duration_seconds(reported_duration));
+            self.record_play_progress(
+                play,
+                position,
+                duration_seconds,
+                !watched_before && watched,
+            )?;
         }
         Ok(watched)
     }
@@ -215,10 +223,11 @@ impl VideoWatchStateUpdater {
         &self,
         play: VideoPlayId,
         position: PlaybackPosition,
+        duration_seconds: Option<i64>,
         became_watched: bool,
     ) -> Result<(), UpdateWatchStateError> {
         self.video_play_recorder
-            .record_progress(play, position, became_watched)
+            .record_progress(play, position, duration_seconds, became_watched)
             .map_err(|e| UpdateWatchStateError::Repository(e.into()))
     }
 

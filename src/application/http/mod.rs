@@ -18,12 +18,12 @@ pub mod videos;
 use crate::domain::services::{
     CategoryCreator, CategoryDeleter, CategoryUpdater, CategoryViewSearcher, ChannelCreator,
     ChannelDeleter, ChannelPreviewer, ChannelUpdater, ChannelVideoReconciler, ChannelViewSearcher,
-    DirectorySearcher, HomeVisitRecorder, LlmServerSearcher, PlaylistCreator, PlaylistDeleter,
-    PlaylistPreviewer, PlaylistUpdater, PlaylistVideoReconciler, PlaylistViewSearcher,
-    PlexStatusSearcher, PlexSyncRequester, PreferencesSearcher, PreferencesUpdater, ShowMover,
-    SubtitleReader, TaskRunNowRequester, TaskViewSearcher, VideoCategoryChoiceSearcher,
-    VideoCategoryEditor, VideoDiscarder, VideoFavoriter, VideoPlayRecorder, VideoRetrier,
-    VideoSearcher, VideoWatchStateUpdater,
+    DirectorySearcher, HomeMetricsReader, HomeVisitRecorder, LlmServerSearcher, PlaylistCreator,
+    PlaylistDeleter, PlaylistPreviewer, PlaylistUpdater, PlaylistVideoReconciler,
+    PlaylistViewSearcher, PlexStatusSearcher, PlexSyncRequester, PreferencesSearcher,
+    PreferencesUpdater, ShowMover, SubtitleReader, TaskRunNowRequester, TaskViewSearcher,
+    VideoCategoryChoiceSearcher, VideoCategoryEditor, VideoDiscarder, VideoFavoriter,
+    VideoPlayRecorder, VideoRetrier, VideoSearcher, VideoWatchStateUpdater,
 };
 use crate::infrastructure::shared::app_version::AppVersion;
 use axum::Router;
@@ -80,6 +80,7 @@ pub struct ApiServices {
     pub plex_status_searcher: PlexStatusSearcher,
     pub plex_sync_requester: PlexSyncRequester,
     pub home_visit_recorder: HomeVisitRecorder,
+    pub home_metrics_reader: HomeMetricsReader,
     pub video_play_recorder: VideoPlayRecorder,
 }
 
@@ -118,6 +119,7 @@ pub fn api_router(api_services: ApiServices) -> Router {
         )
         .route("/videos/home", get(videos::list_home_videos))
         .route("/home/visits", post(home::start_home_visit))
+        .route("/home/metrics", get(home::home_metrics))
         .route(
             "/home/visits/{id}/impressions",
             post(home::record_home_impression),

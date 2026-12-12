@@ -79,6 +79,10 @@ impl VideoSearcher {
 }
 
 pub trait VideoSearcherApi: Send + Sync {
+    /// Every downloaded video of every tracked channel, then of every tracked
+    /// playlist not excluded from home, once per source.
+    fn list_downloaded_across_sources(&self) -> Result<Vec<SourcedVideo>, ListVideosError>;
+
     /// Lists every video recorded for a playlist, confirming the playlist
     /// exists first, ordered by playlist position, each with its generated
     /// metadata when it has any.
@@ -122,6 +126,10 @@ pub trait VideoSearcherApi: Send + Sync {
 }
 
 impl VideoSearcherApi for VideoSearcher {
+    fn list_downloaded_across_sources(&self) -> Result<Vec<SourcedVideo>, ListVideosError> {
+        self.downloaded_across_sources()
+    }
+
     fn list_for_playlist(
         &self,
         playlist_id: &PlaylistId,

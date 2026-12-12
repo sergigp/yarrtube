@@ -13,12 +13,22 @@ pub struct VideoPlay {
     pub started_at: DateTime<Utc>,
     pub furthest_position: PlaybackPosition,
     pub became_watched: bool,
+    /// First time the furthest position reached half the known duration, or
+    /// the play made the video watched.
+    pub half_watched_at: Option<DateTime<Utc>>,
+    pub rewatch: bool,
 }
 
 impl VideoPlay {
     /// Furthest position becomes the larger one; once watched through it,
     /// stays so.
-    pub fn record_progress(self, position: PlaybackPosition, became_watched: bool) -> Self {
+    pub fn record_progress(
+        self,
+        position: PlaybackPosition,
+        duration_seconds: Option<i64>,
+        became_watched: bool,
+        now: DateTime<Utc>,
+    ) -> Self {
         let furthest_position = if position.seconds() > self.furthest_position.seconds() {
             position
         } else {

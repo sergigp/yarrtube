@@ -11201,6 +11201,8 @@ fn stored_play(origin: PlayOrigin) -> VideoPlay {
         started_at: watched_timestamp(),
         furthest_position: PlaybackPosition::start(),
         became_watched: false,
+        half_watched_at: None,
+        rewatch: false,
     }
 }
 
@@ -11243,6 +11245,7 @@ fn seed_play(db: &TestDatabase, furthest_seconds: i64) {
             youtube_id: YoutubeVideoId::new("vid1").unwrap(),
             origin: PlayOrigin::Channel,
             started_at: watched_timestamp(),
+            rewatch: false,
         })
         .unwrap();
     plays

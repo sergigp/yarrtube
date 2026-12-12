@@ -12,6 +12,7 @@ pub trait HomeVisitRepository: Send + Sync {
     /// Writes when the visit was last seen.
     fn save(&self, visit: &HomeVisit) -> anyhow::Result<()>;
     fn delete_started_before(&self, cutoff: DateTime<Utc>) -> anyhow::Result<()>;
+    fn list_started_since(&self, since: DateTime<Utc>) -> anyhow::Result<Vec<HomeVisit>>;
 }
 
 pub struct SqliteHomeVisitRepository {
@@ -86,6 +87,10 @@ impl HomeVisitRepository for SqliteHomeVisitRepository {
             )
             .context("failed to delete old home visits")?;
         Ok(())
+    }
+
+    fn list_started_since(&self, since: DateTime<Utc>) -> anyhow::Result<Vec<HomeVisit>> {
+        Ok(Vec::new())
     }
 }
 

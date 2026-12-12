@@ -40,6 +40,7 @@ pub trait VideoPlayRecorderApi: Send + Sync {
         &self,
         play_id: VideoPlayId,
         position: PlaybackPosition,
+        duration_seconds: Option<i64>,
         became_watched: bool,
     ) -> Result<(), RecordPlayError>;
 }
@@ -54,6 +55,7 @@ impl VideoPlayRecorderApi for VideoPlayRecorder {
                 youtube_id: video.youtube_id,
                 origin,
                 started_at: self.clock.now(),
+                rewatch: false,
             })
             .map_err(RecordPlayError::Repository)
     }
@@ -62,6 +64,7 @@ impl VideoPlayRecorderApi for VideoPlayRecorder {
         &self,
         play_id: VideoPlayId,
         position: PlaybackPosition,
+        duration_seconds: Option<i64>,
         became_watched: bool,
     ) -> Result<(), RecordPlayError> {
         self.video_play_repository
@@ -69,7 +72,12 @@ impl VideoPlayRecorderApi for VideoPlayRecorder {
             .map_err(RecordPlayError::Repository)?
             .map_or(Ok(()), |play| {
                 self.video_play_repository
-                    .save(&play.record_progress(position, became_watched))
+                    .save(&play.record_progress(
+                        position,
+                        duration_seconds,
+                        became_watched,
+                        self.clock.now(),
+                    ))
                     .map_err(RecordPlayError::Repository)
             })
     }

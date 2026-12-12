@@ -413,6 +413,7 @@ fn seed_signals(
             youtube_id: video.youtube_id,
             origin: PlayOrigin::Channel,
             started_at: at,
+            rewatch: false,
         })
         .unwrap();
     (visit.id, play.id)

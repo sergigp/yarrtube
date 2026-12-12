@@ -4,6 +4,7 @@ pub mod channel_video;
 pub mod daemon;
 pub mod directory;
 pub mod event;
+pub mod home_metrics;
 pub mod home_visit;
 pub mod llm_server;
 pub mod playlist;

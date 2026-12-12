@@ -626,7 +626,7 @@ impl Video {
     /// always positive (`VideoDuration`), but yt-dlp truncates a sub-second
     /// video's duration to a recorded 0, which counts as unknown so progress
     /// is never divided by it.
-    fn known_duration_seconds(&self, reported_duration: Option<VideoDuration>) -> Option<i64> {
+    pub fn known_duration_seconds(&self, reported_duration: Option<VideoDuration>) -> Option<i64> {
         self.download
             .duration_seconds()
             .or(reported_duration.map(|duration| duration.seconds()))
