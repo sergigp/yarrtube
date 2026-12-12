@@ -10,6 +10,8 @@
 - Storage: migration `0036_home_signals.sql` (column + 3 tables). API: `POST /api/home/visits`, `POST /api/home/visits/{id}/impressions`, `POST /api/videos/{id}/plays`, `play_id` on progress, `new_for_you` on home, `home_show_new_for_you` preference. Out of scope: AI/mood rows, metrics, feedback buttons, downloads/sync/Plex.
 - Risks: thresholds are guesses tuned on scenarios, not real data; per-video metadata lookups on each home request (N queries, measured only if slow); old Plex marks are indistinguishable from playback (owner never watches in Plex).
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
+- Decided while building: a progress `play_id` that can name no play (zero or negative) is ignored like an unknown one, not rejected with 400, since the spec says such a play is ignored.
+- Decided while building: `WatchView` works out the play origin once for the four source pages (with `watchPageOf`), not each page calling `playOriginOf`; a video is `queue` when picked after another was autoplayed or played, so picking over the untouched default counts as the page.
 
 ## Diagrams
 
