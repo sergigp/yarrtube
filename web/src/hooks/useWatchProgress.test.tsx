@@ -94,6 +94,7 @@ describe('useWatchProgress', () => {
     const element = fakeVideoElement({ currentTime: 63.9, duration: 300.4 })
     const video = aVideo({ id: 'abc' })
     renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
 
     element.dispatchEvent(new Event('pause'))
 
@@ -111,6 +112,7 @@ describe('useWatchProgress', () => {
     const element = fakeVideoElement({ currentTime: 63, duration: 300 })
     const video = aVideo({ id: 'abc' })
     const { unmount } = renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
 
     element.dispatchEvent(new Event('pause'))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
@@ -124,6 +126,7 @@ describe('useWatchProgress', () => {
     const element = fakeVideoElement({ currentTime: 10, duration: Number.NaN })
     const video = aVideo({ id: 'abc' })
     renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
 
     element.dispatchEvent(new Event('pause'))
 
@@ -137,6 +140,7 @@ describe('useWatchProgress', () => {
     const element = fakeVideoElement({ currentTime: 20, duration: 300 })
     const video = aVideo({ id: 'abc', watched: true })
     renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
 
     element.dispatchEvent(new Event('pause'))
 
@@ -216,6 +220,7 @@ describe('useWatchProgress', () => {
       wrapper: Wrapper,
       initialProps: { current: video },
     })
+    element.dispatchEvent(new Event('play'))
     element.dispatchEvent(new Event('ended'))
     await settle()
 
@@ -321,6 +326,7 @@ describe('useWatchProgress', () => {
       { wrapper: Wrapper },
     )
     await waitFor(() => expect(listPlaylists).toHaveBeenCalledOnce())
+    element.dispatchEvent(new Event('play'))
 
     element.dispatchEvent(new Event('pause'))
 
@@ -337,10 +343,43 @@ describe('useWatchProgress', () => {
     const element = fakeVideoElement({ currentTime: 30, duration: 300 })
     const video = aVideo({ id: 'abc' })
     renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
 
     window.dispatchEvent(new Event('pagehide'))
 
     expect(sendBeacon).toHaveBeenCalledWith('/api/videos/abc/progress', expect.any(Blob))
+  })
+
+  it('reports nothing when the page hides before playback started', () => {
+    const sendBeacon = vi.fn(() => true)
+    Object.defineProperty(window.navigator, 'sendBeacon', {
+      value: sendBeacon,
+      configurable: true,
+      writable: true,
+    })
+    const element = fakeVideoElement()
+    const video = aVideo({ id: 'abc', watched: false, position_seconds: 0 })
+    renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
+
+    window.dispatchEvent(new Event('pagehide'))
+
+    expect(sendBeacon).not.toHaveBeenCalled()
+  })
+
+  it('reports nothing when the page hides on a resumed video never played', () => {
+    const sendBeacon = vi.fn(() => true)
+    Object.defineProperty(window.navigator, 'sendBeacon', {
+      value: sendBeacon,
+      configurable: true,
+      writable: true,
+    })
+    const element = fakeVideoElement()
+    const video = aVideo({ id: 'abc', watched: false, position_seconds: 42 })
+    renderHook(() => useWatchProgress(element, video, null), { wrapper: Wrapper })
+
+    window.dispatchEvent(new Event('pagehide'))
+
+    expect([element.currentTime, sendBeacon.mock.calls]).toEqual([42, []])
   })
 
   it('attaches nothing while the video is not downloaded', () => {

@@ -19,7 +19,9 @@ const REPORT_INTERVAL_MS = 15000
  * so unwatched badges follow a video crossing the watched threshold without
  * refetching on every report.
  * Playback is tracked in sessions: one begins when a video attaches, and
- * every report states whether the video was watched then. A report that
+ * every report states whether the video was watched then. A session that
+ * never played reports nothing, so selecting a video (or resuming one at its
+ * saved position) and leaving without pressing play doesn't count as a play. A report that
  * changes the watched state (playback crossing the watched threshold, or a
  * rewatch resetting it) carries the session on under the new state. When
  * `video`'s watched state changes under a session otherwise (e.g. it was
@@ -61,6 +63,7 @@ export function useWatchProgress(
       progress: null,
       lastReportedPosition: null,
       pendingReport: null,
+      played: false,
       playRecorded: false,
       playId: undefined,
     }
@@ -76,6 +79,11 @@ export function useWatchProgress(
         duration_seconds: reportableDuration(element.duration),
         was_watched: session.watched,
       }
+    }
+
+    const onPlay = () => {
+      session.played = true
+      recordPlay()
     }
 
     const recordPlay = () => {
@@ -95,7 +103,11 @@ export function useWatchProgress(
     const report = ({ beacon = false } = {}) => {
       const { progress: held, playId } = session
       const progress = held && playId !== undefined ? { ...held, play_id: playId } : held
-      if (!progress || progress.position_seconds === session.lastReportedPosition) {
+      if (
+        !session.played ||
+        !progress ||
+        progress.position_seconds === session.lastReportedPosition
+      ) {
         return
       }
       session.lastReportedPosition = progress.position_seconds
@@ -152,9 +164,9 @@ export function useWatchProgress(
     }
     // Autoplay may have started before this attached.
     if (!element.paused) {
-      recordPlay()
+      onPlay()
     }
-    element.addEventListener('play', recordPlay)
+    element.addEventListener('play', onPlay)
     element.addEventListener('loadedmetadata', resume)
     element.addEventListener('timeupdate', onTimeUpdate)
     element.addEventListener('pause', onStop)
@@ -162,7 +174,7 @@ export function useWatchProgress(
     window.addEventListener('pagehide', onPageHide)
 
     return () => {
-      element.removeEventListener('play', recordPlay)
+      element.removeEventListener('play', onPlay)
       element.removeEventListener('loadedmetadata', resume)
       element.removeEventListener('timeupdate', onTimeUpdate)
       element.removeEventListener('pause', onStop)
@@ -205,7 +217,8 @@ export function useWatchProgress(
  * What a playback session tracks: whether the video was `watched` when it
  * began or since its own reports changed that (sent with every report), the
  * watched state last known from a report, the position held for the next
- * report, the last one reported and the report still awaiting its answer.
+ * report, the last one reported, the report still awaiting its answer and
+ * whether playback has started.
  */
 interface PlaybackSession {
   watched: boolean
@@ -213,6 +226,7 @@ interface PlaybackSession {
   progress: VideoProgress | null
   lastReportedPosition: number | null
   pendingReport: Promise<void> | null
+  played: boolean
   playRecorded: boolean
   playId: number | undefined
 }
