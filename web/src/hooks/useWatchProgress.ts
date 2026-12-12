@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { beaconVideoProgress, recordVideoProgress } from '@/api/client'
+import { beaconVideoProgress, recordVideoProgress, startVideoPlay } from '@/api/client'
 import { queryKeys } from '@/api/queries'
 import type { PlayOrigin, Video, VideoProgress } from '@/api/types'
 
@@ -31,10 +31,11 @@ const REPORT_INTERVAL_MS = 15000
 export function useWatchProgress(
   videoElement: HTMLVideoElement | null,
   video: Video | null,
-  _origin: PlayOrigin | null,
+  origin: PlayOrigin | null,
 ): void {
   const queryClient = useQueryClient()
   const latestVideo = useRef(video)
+  const latestOrigin = useRef(origin)
   const sessionRef = useRef<PlaybackSession | null>(null)
   const videoId = video?.id ?? null
   const watched = Boolean(video?.watched)
@@ -42,6 +43,7 @@ export function useWatchProgress(
 
   useEffect(() => {
     latestVideo.current = video
+    latestOrigin.current = origin
   })
 
   useEffect(() => {
@@ -59,6 +61,8 @@ export function useWatchProgress(
       progress: null,
       lastReportedPosition: null,
       pendingReport: null,
+      playRecorded: false,
+      playId: undefined,
     }
     sessionRef.current = session
     let lastReportAt = Date.now()
@@ -74,8 +78,23 @@ export function useWatchProgress(
       }
     }
 
+    const recordPlay = () => {
+      const from = latestOrigin.current
+      if (session.playRecorded || !from) {
+        return
+      }
+      session.playRecorded = true
+      startVideoPlay(videoId, from)
+        .then(({ id }) => {
+          session.playId = id
+        })
+        // Playback goes on; its progress just belongs to no play.
+        .catch(() => {})
+    }
+
     const report = ({ beacon = false } = {}) => {
-      const { progress } = session
+      const { progress: held, playId } = session
+      const progress = held && playId !== undefined ? { ...held, play_id: playId } : held
       if (!progress || progress.position_seconds === session.lastReportedPosition) {
         return
       }
@@ -131,6 +150,11 @@ export function useWatchProgress(
     if (element.readyState >= HTMLMediaElement.HAVE_METADATA) {
       resume()
     }
+    // Autoplay may have started before this attached.
+    if (!element.paused) {
+      recordPlay()
+    }
+    element.addEventListener('play', recordPlay)
     element.addEventListener('loadedmetadata', resume)
     element.addEventListener('timeupdate', onTimeUpdate)
     element.addEventListener('pause', onStop)
@@ -138,6 +162,7 @@ export function useWatchProgress(
     window.addEventListener('pagehide', onPageHide)
 
     return () => {
+      element.removeEventListener('play', recordPlay)
       element.removeEventListener('loadedmetadata', resume)
       element.removeEventListener('timeupdate', onTimeUpdate)
       element.removeEventListener('pause', onStop)
@@ -188,6 +213,8 @@ interface PlaybackSession {
   progress: VideoProgress | null
   lastReportedPosition: number | null
   pendingReport: Promise<void> | null
+  playRecorded: boolean
+  playId: number | undefined
 }
 
 function seekTo(element: HTMLVideoElement, seconds: number): void {

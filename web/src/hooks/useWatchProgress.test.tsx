@@ -379,4 +379,72 @@ describe('useWatchProgress', () => {
 
     await waitFor(() => expect([before, categoryFetches()]).toEqual([1, 2]))
   })
+
+  it('sends the play id with every progress report', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const fetchMock = mockApi({
+      'POST /api/videos/abc/plays': { id: 7 },
+      'POST /api/videos/abc/progress': { watched: false },
+    })
+    const element = fakeVideoElement({ currentTime: 30, paused: false })
+    const video = aVideo({ id: 'abc', watched: false })
+    renderHook(() => useWatchProgress(element, video, { origin: 'channel' }), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
+    await settle()
+
+    playUntilNextReport(element)
+    await settle()
+    element.currentTime = 45
+    element.pause()
+    await settle()
+
+    expect(sentTo(fetchMock, '/api/videos/abc/progress').map((body) => body.play_id)).toEqual([7, 7])
+    expect(sentTo(fetchMock, '/api/videos/abc/plays')).toEqual([{ origin: 'channel' }])
+  })
+
+  it('sends the play id with the beacon', async () => {
+    const beacons: Blob[] = []
+    Object.defineProperty(window.navigator, 'sendBeacon', {
+      value: (_url: string, body: Blob) => beacons.push(body) > 0,
+      configurable: true,
+      writable: true,
+    })
+    mockApi({ 'POST /api/videos/abc/plays': { id: 7 } })
+    const element = fakeVideoElement({ currentTime: 30 })
+    const video = aVideo({ id: 'abc', watched: false })
+    renderHook(() => useWatchProgress(element, video, { origin: 'search' }), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
+    await settle()
+
+    window.dispatchEvent(new Event('pagehide'))
+
+    expect(JSON.parse(await beacons[0]!.text())).toMatchObject({ play_id: 7 })
+  })
+
+  it('keeps reporting without a play id when recording the play fails', async () => {
+    const fetchMock = mockApi({
+      'POST /api/videos/abc/plays': { status: 500, error: 'database is locked' },
+      'POST /api/videos/abc/progress': { watched: false },
+    })
+    const element = fakeVideoElement({ currentTime: 30, paused: false })
+    const video = aVideo({ id: 'abc', watched: false })
+    renderHook(() => useWatchProgress(element, video, { origin: 'channel' }), { wrapper: Wrapper })
+    element.dispatchEvent(new Event('play'))
+    await settle()
+
+    element.pause()
+    await settle()
+
+    expect(sentTo(fetchMock, '/api/videos/abc/progress')).toEqual([
+      { position_seconds: 30, duration_seconds: 300, was_watched: false },
+    ])
+    expect(sentTo(fetchMock, '/api/videos/abc/plays')).toHaveLength(1)
+  })
 })
+
+/** The bodies of the requests sent to `url`, parsed. */
+function sentTo(fetchMock: ReturnType<typeof mockApi>, url: string) {
+  return fetchMock.mock.calls
+    .filter(([input]) => input === url)
+    .map(([, init]) => JSON.parse((init as RequestInit).body as string))
+}

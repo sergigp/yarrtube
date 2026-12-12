@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import type { Video } from '@/api/types'
 import { usePlaybackSpeed } from '@/hooks/usePlaybackSpeed'
 import type { VideoSelection } from '@/hooks/useVideoSelection'
 import { useWatchProgress } from '@/hooks/useWatchProgress'
+import { playOriginOf, watchPageOf } from '@/lib/playOrigin'
 import { episodeLabel } from '@/lib/sourceVideos'
 import { VideoDetail, type VideoDetailSource } from './VideoDetail'
 import { VideoListPane } from './VideoListPane'
@@ -48,7 +50,30 @@ export function WatchView<T extends Video>({
 }: WatchViewProps<T>) {
   const { selectedVideo: video, autoplay, selectVideo } = selection
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null)
-  useWatchProgress(videoElement, video, null)
+  const { pathname, state, key: locationKey } = useLocation()
+  // Whether anything played since the page opened.
+  const played = useRef(false)
+  const [queued, setQueued] = useState<{ id: string; at: string } | null>(null)
+  const origin = playOriginOf(
+    state,
+    watchPageOf(pathname),
+    queued !== null && queued.at === locationKey && queued.id === video?.id,
+  )
+  useWatchProgress(videoElement, video, origin)
+  useEffect(() => {
+    const onPlay = () => {
+      played.current = true
+    }
+    videoElement?.addEventListener('play', onPlay)
+    return () => videoElement?.removeEventListener('play', onPlay)
+  }, [videoElement])
+  // Picking over the untouched default video is not queueing.
+  const pickFromQueue = (id: string) => {
+    if (id !== video?.id && (autoplay || played.current)) {
+      setQueued({ id, at: locationKey })
+    }
+    selectVideo(id)
+  }
   const playbackSpeed = usePlaybackSpeed(videoElement, video?.id ?? null)
   const episode = (video && episodeOf?.(video)) ?? null
 
@@ -86,7 +111,7 @@ export function WatchView<T extends Video>({
         videos={videos}
         error={error}
         selectedVideoId={video?.id ?? null}
-        onSelect={selectVideo}
+        onSelect={pickFromQueue}
         episodeOf={episodeOf}
         orderLabel={orderLabel}
       />

@@ -4,6 +4,7 @@ import { useCategories, useCategoriesShown, usePreferences, useRecentVideos } fr
 import { recordHomeImpression } from '@/api/client'
 import type { HomeRow, HomeVideo } from '@/api/types'
 import { useHomeVisit } from '@/hooks/useHomeVisit'
+import type { PlayOriginState } from '@/lib/playOrigin'
 import type { VideoGridLayout } from '@/lib/videoGridLayout'
 import type { CategoryChip } from './CategoryChips'
 import { VideoGrid } from './VideoGrid'
@@ -21,6 +22,7 @@ interface HomeSectionProps {
   chips?: Map<string, CategoryChip>
   hideWhenEmpty?: boolean
   onCardSeen?: (video: HomeVideo, index: number) => void
+  linkStateOf?: (video: HomeVideo, index: number) => PlayOriginState | undefined
 }
 
 /**
@@ -38,6 +40,7 @@ function HomeSection({
   chips,
   hideWhenEmpty,
   onCardSeen,
+  linkStateOf,
 }: HomeSectionProps) {
   if (hideWhenEmpty && (error || !videos || videos.length === 0)) {
     return null
@@ -66,7 +69,13 @@ function HomeSection({
           Failed to load {name}: {error.message}
         </p>
       )}
-      {!error && videos && <VideoGrid videos={videos} chips={chips} layout={layout} onCardSeen={onCardSeen} />}
+      {!error && videos && <VideoGrid
+          videos={videos}
+          chips={chips}
+          layout={layout}
+          onCardSeen={onCardSeen}
+          linkStateOf={linkStateOf}
+        />}
     </section>
   )
 }
@@ -165,6 +174,18 @@ export function Home() {
   )
   const visitId = useHomeVisit()
   const impressionsOf = useImpressions(visitId)
+  const originOf = (row: HomeRow, categoryId?: string) =>
+    visitId === undefined
+      ? undefined
+      : (_video: HomeVideo, index: number): PlayOriginState => ({
+          playOrigin: {
+            origin: 'home',
+            visit_id: visitId,
+            row,
+            position: index,
+            category_id: categoryId,
+          },
+        })
   // Shown until the preferences say otherwise, as before they existed.
   const showLatest = preferences?.home_show_latest !== false
   // "Latest videos" stands in for an empty home, so it only hides when
@@ -192,6 +213,7 @@ export function Home() {
         layout="shelf"
         chips={chips}
         onCardSeen={impressionsOf('new_for_you')}
+        linkStateOf={originOf('new_for_you')}
         hideWhenEmpty
       />
       <HomeSection
@@ -199,6 +221,7 @@ export function Home() {
         name="continue watching videos"
         videos={home?.continue_watching}
         onCardSeen={impressionsOf('continue_watching')}
+        linkStateOf={originOf('continue_watching')}
         error={error}
         layout="shelf"
         chips={chips}
@@ -212,6 +235,7 @@ export function Home() {
           name={`${category.name} videos`}
           videos={category.videos}
           onCardSeen={impressionsOf('category', category.id)}
+          linkStateOf={originOf('category', category.id)}
           error={error}
           layout="shelf"
           hideWhenEmpty
@@ -222,6 +246,7 @@ export function Home() {
         name="quick watches"
         videos={home?.quick_watches}
         onCardSeen={impressionsOf('quick_watches')}
+        linkStateOf={originOf('quick_watches')}
         error={error}
         layout="shelf"
         chips={chips}
@@ -233,6 +258,7 @@ export function Home() {
           name="recent videos"
           videos={home?.latest}
           onCardSeen={impressionsOf('latest')}
+          linkStateOf={originOf('latest')}
           error={error}
           layout="feed"
           chips={chips}

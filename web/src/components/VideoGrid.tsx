@@ -53,6 +53,7 @@ export function VideoGrid({
   labelOf,
   keptOf,
   onCardSeen,
+  linkStateOf,
 }: VideoGridProps) {
   if (videos.length === 0) {
     return <p className="text-sm text-muted-foreground">No videos synced yet.</p>
@@ -112,6 +113,7 @@ export function VideoGrid({
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <Link
                     to={videoPath}
+                    state={linkStateOf?.(video, index)}
                     className={cn(
                       "line-clamp-2 text-sm leading-snug font-semibold wrap-anywhere no-underline after:absolute after:inset-0 after:content-[''] sm:text-[0.9375rem]",
                       video.watched ? 'text-muted-foreground' : 'text-foreground',

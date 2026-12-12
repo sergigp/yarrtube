@@ -8,15 +8,29 @@ export interface PlayOriginState {
   playOrigin: PlayOrigin
 }
 
+/**
+ * Where playing the selected video on `page` started from: the queue when it
+ * was picked while another was selected, else what the link that opened the
+ * page said (`state`), else the page.
+ */
 export function playOriginOf(
-  _state: unknown,
+  state: unknown,
   page: WatchPage,
-  _pickedWhileSelected: boolean,
+  pickedWhileSelected: boolean,
 ): PlayOrigin {
-  return { origin: page }
+  if (pickedWhileSelected) {
+    return { origin: 'queue' }
+  }
+  return (state as PlayOriginState | null)?.playOrigin ?? { origin: page }
 }
 
 /** The watching page at `pathname`. */
-export function watchPageOf(_pathname: string): WatchPage {
-  return 'channel'
+export function watchPageOf(pathname: string): WatchPage {
+  if (pathname.startsWith('/channels/')) {
+    return 'channel'
+  }
+  if (pathname.startsWith('/playlists/')) {
+    return 'playlist'
+  }
+  return pathname.startsWith('/categories/') ? 'category' : 'favorites'
 }
