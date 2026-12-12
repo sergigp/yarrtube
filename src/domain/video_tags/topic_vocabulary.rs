@@ -4,10 +4,12 @@ use std::collections::HashMap;
 /// How many topics in use a tagging call offers.
 pub const OFFERED_TOPICS: usize = 150;
 
-/// The topics already in use, most used first, ties by name.
+/// The topics already in use, most used first, ties by name: the first
+/// `offered` of them are offered to the model, every one of them is reused.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TopicVocabulary {
     topics: Vec<Topic>,
+    offered: usize,
 }
 
 impl TopicVocabulary {
@@ -24,16 +26,14 @@ impl TopicVocabulary {
             second_uses.cmp(first_uses).then_with(|| first.cmp(second))
         });
         Self {
-            topics: ranked
-                .into_iter()
-                .take(limit)
-                .map(|(topic, _)| topic.clone())
-                .collect(),
+            topics: ranked.into_iter().map(|(topic, _)| topic.clone()).collect(),
+            offered: limit,
         }
     }
 
+    /// The most used topics, at most `limit` of them.
     pub fn topics(&self) -> &[Topic] {
-        &self.topics
+        &self.topics[..self.topics.len().min(self.offered)]
     }
 
     /// The topic in use with the same reuse key, else `topic`.

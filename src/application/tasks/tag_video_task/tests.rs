@@ -13,7 +13,7 @@ use crate::domain::task::TaskOutcome;
 use crate::domain::video::{StepState, StepStatus, Video, VideoChapter, VideoId, YoutubeVideoId};
 use crate::domain::video_metadata::VideoMetadata;
 use crate::domain::video_summary::{SummaryText, VideoSummary};
-use crate::domain::video_tags::{Mood, TagAuthor, Topic, VideoTags};
+use crate::domain::video_tags::{Mood, OFFERED_TOPICS, TagAuthor, Topic, VideoTags};
 use crate::infrastructure::repositories::llm_server_repository::FakeLlmServerRepository;
 use crate::infrastructure::repositories::sqlite_channel_repository::{
     ChannelRepository, SqliteChannelRepository,
@@ -277,6 +277,33 @@ fn it_should_reuse_a_topic_in_use() {
     let db = TestDatabase::new();
     let video = video();
     seed(&db, &video);
+    seed_tagged(&db, "other", None, &["chess-tournament"]);
+    let answer = r#"{"mood": "focus", "topics": ["Chess tournaments"]}"#;
+
+    run(&task(&db, llm(vec![reply(answer)])), &video).unwrap();
+
+    assert_eq!(
+        SqliteVideoTagsRepository::new(db.database())
+            .find_many(std::slice::from_ref(&video.id))
+            .unwrap()[0]
+            .topics,
+        topics(&["chess-tournament"])
+    );
+}
+
+#[test]
+fn it_should_reuse_a_topic_in_use_beyond_the_offered_ones() {
+    let db = TestDatabase::new();
+    let video = video();
+    seed(&db, &video);
+    let popular: Vec<String> = (0..OFFERED_TOPICS)
+        .map(|i| format!("popular-{i}"))
+        .collect();
+    popular.chunks(3).enumerate().for_each(|(i, names)| {
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        seed_tagged(&db, &format!("first{i}"), None, &names);
+        seed_tagged(&db, &format!("second{i}"), None, &names);
+    });
     seed_tagged(&db, "other", None, &["chess-tournament"]);
     let answer = r#"{"mood": "focus", "topics": ["Chess tournaments"]}"#;
 
