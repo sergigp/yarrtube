@@ -13,7 +13,6 @@ pub use affinity_evidence::AffinityEvidence;
 pub use home_signals::HomeSignals;
 pub use legacy_bulk_marks::LegacyBulkMarks;
 pub use new_for_you::new_for_you;
-pub use new_for_you_pick::NewForYouPick;
 pub use new_for_you_reason::NewForYouReason;
 pub use source_affinity::SourceAffinity;
 pub use video_fatigue::VideoFatigue;

@@ -149,7 +149,7 @@ mod tests {
         repository.delete_started_before(time(2)).unwrap();
 
         assert_eq!(
-            [old, kept.clone()].map(|visit| repository.find(&visit.id).unwrap()),
+            [old, kept].map(|visit| repository.find(&visit.id).unwrap()),
             [None, Some(kept)]
         );
     }

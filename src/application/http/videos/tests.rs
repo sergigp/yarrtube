@@ -9502,11 +9502,13 @@ async fn it_should_order_quick_watches_by_score() {
 async fn it_should_order_quick_watches_with_equal_scores_by_sync_time() {
     let db = TestDatabase::new();
     let published_at = watched_timestamp() - chrono::Duration::hours(18);
-    [("synced-first", 2), ("synced-last", 1)].map(|(youtube_id, hours_ago)| {
-        let synced_at = watched_timestamp() - chrono::Duration::hours(hours_ago);
-        let video = lasting(youtube_id, 600, synced_at);
-        save_published(&db, "@somechannel", &video, published_at);
-    });
+    [("synced-first", 2), ("synced-last", 1)]
+        .iter()
+        .for_each(|(youtube_id, hours_ago)| {
+            let synced_at = watched_timestamp() - chrono::Duration::hours(*hours_ago);
+            let video = lasting(youtube_id, 600, synced_at);
+            save_published(&db, "@somechannel", &video, published_at);
+        });
 
     let home = home_ids(&db).await;
 
