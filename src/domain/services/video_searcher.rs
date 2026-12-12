@@ -3,14 +3,16 @@ use crate::domain::channel::ChannelHandle;
 use crate::domain::playlist::PlaylistId;
 use crate::domain::preferences::Preferences;
 use crate::domain::recommendation::home_ranking::ranked;
-use crate::domain::recommendation::{HomeSignals, NewForYouReason, new_for_you};
+use crate::domain::recommendation::{
+    HomeSignals, MoodPick, NewForYouReason, mood_rows, new_for_you,
+};
 use crate::domain::services::{
     CategoryVideoCollector, CategoryVideoCollectorApi, HomeSignalsReader, HomeSignalsReaderApi,
 };
 use crate::domain::video::{
     CategoryVideoView, HomeCategorySection, HomeLimits, HomeVideoView, HomeVideos, ListVideosError,
-    NewForYouVideoView, SourcedVideo, Video, VideoSearchText, VideoSource, VideoView,
-    YoutubeVideoId,
+    MoodVideoView, NewForYouVideoView, SourcedVideo, Video, VideoSearchText, VideoSource,
+    VideoView, YoutubeVideoId,
 };
 use crate::infrastructure::repositories::sqlite_category_repository::CategoryRepository;
 use crate::infrastructure::repositories::sqlite_channel_repository::ChannelRepository;
@@ -203,11 +205,31 @@ impl VideoSearcherApi for VideoSearcher {
             .category_ids_by_video(&categories)
             .map_err(ListVideosError::Repository)?;
         let rankable = Self::not_held_back(&not_continue_watching, &signals, now);
-        let category_sections =
-            Self::category_sections_in(&rankable, &categories, &by_video, limits, |pending| {
-                ranked(pending, &signals, now)
-            });
-        let not_in_categories = Self::not_in_sections(&not_continue_watching, &category_sections);
+        let moods = mood_rows(&rankable, &signals, now, limits.moods);
+        let in_moods: Vec<SourcedVideo> = moods
+            .listen
+            .iter()
+            .chain(&moods.focus)
+            .map(|pick| pick.video.clone())
+            .collect();
+        let not_in_moods = Self::not_shown_in(&not_continue_watching, &in_moods);
+        // A mood row replaces the category sections and Quick watches.
+        let limits = match moods.is_empty() {
+            true => limits,
+            false => HomeLimits {
+                category_sections: 0,
+                quick_watches: 0,
+                ..limits
+            },
+        };
+        let category_sections = Self::category_sections_in(
+            &Self::not_held_back(&not_in_moods, &signals, now),
+            &categories,
+            &by_video,
+            limits,
+            |pending| ranked(pending, &signals, now),
+        );
+        let not_in_categories = Self::not_in_sections(&not_in_moods, &category_sections);
         let mut quick_watches = ranked(
             Self::quick_watches_in(&Self::not_held_back(&not_in_categories, &signals, now)),
             &signals,
@@ -228,6 +250,8 @@ impl VideoSearcherApi for VideoSearcher {
             categories: self.category_section_views(category_sections, &by_video)?,
             quick_watches: Self::with_categories(self.views(quick_watches)?, &by_video),
             latest: Self::with_categories(self.views(latest)?, &by_video),
+            listen: self.mood_views(moods.listen, &by_video)?,
+            focus: self.mood_views(moods.focus, &by_video)?,
         })
     }
 
@@ -412,6 +436,23 @@ impl VideoSearcher {
                 view.with_category_ids(ids)
             })
             .collect()
+    }
+
+    /// `picks` as mood row cards, in the same order.
+    fn mood_views(
+        &self,
+        picks: Vec<MoodPick>,
+        by_video: &HashMap<YoutubeVideoId, Vec<CategoryId>>,
+    ) -> Result<Vec<MoodVideoView>, ListVideosError> {
+        let (videos, reasons): (Vec<_>, Vec<_>) = picks
+            .into_iter()
+            .map(|pick| (pick.video, pick.reason))
+            .unzip();
+        Ok(Self::with_categories(self.views(videos)?, by_video)
+            .into_iter()
+            .zip(reasons)
+            .map(|(video, reason)| MoodVideoView { video, reason })
+            .collect())
     }
 
     fn list_categories(&self) -> Result<Vec<Category>, ListVideosError> {

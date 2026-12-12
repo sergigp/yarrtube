@@ -2,8 +2,9 @@ import { useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useCategories, useCategoriesShown, usePreferences, useRecentVideos } from '@/api/queries'
 import { recordHomeImpression } from '@/api/client'
-import type { HomeRow, HomeVideo } from '@/api/types'
+import type { HomeRow, HomeVideo, Mood, MoodVideo } from '@/api/types'
 import { useHomeVisit } from '@/hooks/useHomeVisit'
+import { moodReasonText } from '@/lib/moodReason'
 import { reasonText } from '@/lib/newForYouReason'
 import type { PlayOriginState } from '@/lib/playOrigin'
 import type { VideoGridLayout } from '@/lib/videoGridLayout'
@@ -129,6 +130,18 @@ function useImpressions(visitId: number | undefined) {
         }
 }
 
+const MOOD_ROWS: { mood: Mood; title: string; name: string }[] = [
+  { mood: 'listen', title: '🎧 Just listen', name: 'videos to listen to' },
+  { mood: 'focus', title: '🧠 Focus', name: 'videos to focus on' },
+]
+
+/** Each card's line, by the card, for one mood row. */
+function moodReasons(videos: MoodVideo[], mood: Mood): Map<HomeVideo, string> {
+  return new Map(
+    videos.map((video) => [video, moodReasonText(video.reason, mood, video.source.name)]),
+  )
+}
+
 /**
  * What home says in place of a turned-off "Latest videos": the load error, or
  * that nothing shows once every other section turned out empty.
@@ -201,6 +214,8 @@ export function Home() {
     !!home &&
     !error &&
     (home.new_for_you.length > 0 ||
+      home.listen.length > 0 ||
+      home.focus.length > 0 ||
       home.continue_watching.length > 0 ||
       categorySections.some((category) => category.videos.length > 0) ||
       home.quick_watches.length > 0)
@@ -227,6 +242,24 @@ export function Home() {
         linkStateOf={originOf('new_for_you')}
         hideWhenEmpty
       />
+      {MOOD_ROWS.map(({ mood, title, name }) => {
+        const cardReasons = moodReasons(home?.[mood] ?? [], mood)
+        return (
+          <HomeSection
+            key={mood}
+            title={title}
+            name={name}
+            videos={home?.[mood]}
+            reasonOf={(video) => cardReasons.get(video) ?? null}
+            error={error}
+            layout="shelf"
+            chips={chips}
+            onCardSeen={impressionsOf(mood)}
+            linkStateOf={originOf(mood)}
+            hideWhenEmpty
+          />
+        )
+      })}
       <HomeSection
         title="Continue watching"
         name="continue watching videos"

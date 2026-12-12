@@ -1,3 +1,4 @@
+pub mod backfill_tags_task;
 pub mod categorize_video_task;
 pub mod delete_channel_files_task;
 pub mod delete_playlist_files_task;
@@ -14,19 +15,22 @@ pub mod summarize_video_task;
 pub mod sync_plex_labels_task;
 pub mod sync_plex_watch_state_task;
 pub mod sync_video_task;
+pub mod tag_video_task;
 pub mod update_ytdlp_task;
 pub mod upgrade_quality_task;
 
 use crate::domain::services::{
     ChannelVideoReconciler, ChapterFetcher, PlaylistVideoReconciler, PlexLabelSyncer,
-    PlexWatchSyncer, QualityUpgrader, SubtitleFetcher, ThumbnailFetcher, VideoCategorizer,
-    VideoDownloader, VideoFileDeleter, VideoReconciler, VideoSummarizer,
+    PlexWatchSyncer, QualityUpgrader, SubtitleFetcher, TagBackfiller, ThumbnailFetcher,
+    VideoCategorizer, VideoDownloader, VideoFileDeleter, VideoReconciler, VideoSummarizer,
+    VideoTagger,
 };
 use crate::infrastructure::client::ytdlp_updater::YtdlpUpdater;
 use crate::infrastructure::repositories::sqlite_task_repository::TaskRepository;
 use crate::infrastructure::repositories::sqlite_video_repository::VideoRepository;
 use crate::infrastructure::shared::system_clock::Clock;
 use crate::infrastructure::shared::task_executor::HandlerRegistry;
+use backfill_tags_task::BackfillTagsTask;
 use categorize_video_task::CategorizeVideoTask;
 use delete_channel_files_task::DeleteChannelFilesTask;
 use delete_playlist_files_task::DeletePlaylistFilesTask;
@@ -44,6 +48,7 @@ use summarize_video_task::SummarizeVideoTask;
 use sync_plex_labels_task::SyncPlexLabelsTask;
 use sync_plex_watch_state_task::SyncPlexWatchStateTask;
 use sync_video_task::SyncVideoTask;
+use tag_video_task::TagVideoTask;
 use update_ytdlp_task::UpdateYtdlpTask;
 use upgrade_quality_task::UpgradeQualityTask;
 
@@ -60,6 +65,8 @@ pub fn registry(
     quality_upgrader: Arc<QualityUpgrader>,
     video_summarizer: Arc<VideoSummarizer>,
     video_categorizer: Arc<VideoCategorizer>,
+    video_tagger: Arc<VideoTagger>,
+    tag_backfiller: TagBackfiller,
     video_reconciler: VideoReconciler,
     video_repository: Arc<dyn VideoRepository>,
     video_file_deleter: VideoFileDeleter,
@@ -109,9 +116,17 @@ pub fn registry(
     registry.insert(
         "categorize_video".to_string(),
         Arc::new(CategorizeVideoTask::new(
-            video_repository,
+            video_repository.clone(),
             video_categorizer,
         )),
+    );
+    registry.insert(
+        "tag_video".to_string(),
+        Arc::new(TagVideoTask::new(video_repository, video_tagger)),
+    );
+    registry.insert(
+        "backfill_tags".to_string(),
+        Arc::new(BackfillTagsTask::new(tag_backfiller)),
     );
     registry.insert(
         "upgrade_quality".to_string(),

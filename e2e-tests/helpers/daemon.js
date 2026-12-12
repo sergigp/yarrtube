@@ -62,7 +62,7 @@ export async function startDaemon({ runId, workerIndex, image, youtubeStubPort }
     image,
   ])
   const url = `http://localhost:${port}`
-  const stop = () => stopDaemon({ name, dir, plex, ollama, anthropic, runId, workerIndex })
+  const stop = () => stopDaemon({ name, image, dir, plex, ollama, anthropic, runId, workerIndex })
   try {
     await waitForStatus(url)
   } catch (error) {
@@ -97,16 +97,20 @@ function fakeYoutubeArgs(youtubeStubPort) {
   ]
 }
 
-async function stopDaemon({ name, dir, plex, ollama, anthropic, runId, workerIndex }) {
+async function stopDaemon({ name, image, dir, plex, ollama, anthropic, runId, workerIndex }) {
   const { stdout, stderr } = await run('docker', ['logs', name], { maxBuffer: 64 * 1024 * 1024 })
   const log = stdout + stderr
   const logFile = join(E2E_DIR, 'test-results', `container-${runId}-w${workerIndex}.log`)
   mkdirSync(dirname(logFile), { recursive: true })
   writeFileSync(logFile, log)
-  // The daemon writes its files as root, which on Linux the host can't
-  // remove: the container empties its own mounts first.
-  await run('docker', ['exec', name, 'find', '/videos', '/config', '-mindepth', '1', '-delete'])
   await run('docker', ['rm', '-f', name])
+  // The daemon writes its files as root, which on Linux the host can't
+  // remove: a one-off container empties the directory, once the daemon is
+  // gone, so nothing it was still writing is left behind.
+  await run('docker', [
+    'run', '--rm', '--entrypoint', 'find', '-v', `${dir}:/cleanup`, image,
+    '/cleanup', '-mindepth', '1', '-delete',
+  ])
   await plex.close()
   await ollama.close()
   await anthropic.close()

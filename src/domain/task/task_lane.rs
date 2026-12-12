@@ -9,6 +9,7 @@ pub enum TaskLane {
     Light,
     Plex,
     Summaries,
+    Tagging,
     Exclusive,
 }
 
@@ -22,6 +23,7 @@ impl TaskLane {
             Self::Light => "light",
             Self::Plex => "plex",
             Self::Summaries => "summaries",
+            Self::Tagging => "tagging",
             Self::Exclusive => "exclusive",
         }
     }

@@ -19,10 +19,13 @@ use super::watch_state::WatchState;
 use super::watched_via::WatchedVia;
 use super::youtube_video_id::YoutubeVideoId;
 use crate::domain::shared::Quality;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 
 /// A video shorter than this (15 minutes) counts as a quick watch.
 const QUICK_WATCH_MAX_DURATION_SECONDS: i64 = 900;
+
+/// How recent a watched video must be to be tagged.
+const TAGGED_WHEN_WATCHED: Duration = Duration::days(90);
 
 /// A stored (downloaded or to-be-downloaded) video, identified by its own
 /// `id` (one per source holding it), not its `youtube_id`: its download
@@ -49,6 +52,8 @@ pub struct Video {
     /// The AI categorization's step state — see the `video-categorization`
     /// capability.
     pub categorization: StepState,
+    /// The AI tagging's step state — see the `video-tagging` capability.
+    pub tagging: StepState,
     pub watch: WatchState,
     /// When the YouTube video was favorited; `None` when it isn't a
     /// favorite — see the `video-favorites` capability.
@@ -79,6 +84,7 @@ impl Video {
             downloaded_quality: DownloadedQuality::pending(),
             summary: StepState::pending(),
             categorization: StepState::pending(),
+            tagging: StepState::pending(),
             watch: WatchState::unwatched(),
             favorited_at: None,
             version: 0,
@@ -241,6 +247,33 @@ impl Video {
             downloaded_quality: self.downloaded_quality.retry(),
             summary: self.summary.retry(),
             categorization: self.categorization.retry(),
+            tagging: self.tagging.retry(),
+            updated_at: now,
+            ..self
+        }
+    }
+
+    /// Whether the video is one to tag: downloaded, and unwatched or
+    /// published (else synced) in the past 90 days.
+    pub fn needs_tagging(&self, published_at: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
+        self.download.is_downloaded()
+            && (!self.watch.is_watched()
+                || published_at
+                    .or(self.synced_at)
+                    .is_some_and(|at| now - at <= TAGGED_WHEN_WATCHED))
+    }
+
+    pub fn mark_tagged(self, now: DateTime<Utc>) -> Self {
+        Self {
+            tagging: self.tagging.succeed(),
+            updated_at: now,
+            ..self
+        }
+    }
+
+    pub fn record_tagging_failure(self, now: DateTime<Utc>) -> Self {
+        Self {
+            tagging: self.tagging.fail(now),
             updated_at: now,
             ..self
         }

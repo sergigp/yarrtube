@@ -66,6 +66,21 @@ impl SourceAffinity {
         }
     }
 
+    /// The video evidence `of` evaluates.
+    pub fn evaluated_evidence(
+        evidence: &[AffinityEvidence],
+        now: DateTime<Utc>,
+    ) -> Vec<AffinityEvidence> {
+        Self::evaluated(evidence, now)
+            .into_iter()
+            .map(|video| AffinityEvidence::Video {
+                published_at: video.published_at,
+                outcome: video.outcome,
+                favorite: video.favorite,
+            })
+            .collect()
+    }
+
     /// No evidence: 0.2, never watched.
     pub fn unknown() -> Self {
         Self {
@@ -75,6 +90,7 @@ impl SourceAffinity {
         }
     }
 
+    #[cfg(test)]
     pub fn score(&self) -> f64 {
         f64::from(self.score_per_mille) / 1000.0
     }
@@ -91,7 +107,10 @@ impl SourceAffinity {
 
     /// The most recently published videos that say something: recent enough,
     /// and either watched or out long enough to have been.
-    fn evaluated(evidence: &[AffinityEvidence], now: DateTime<Utc>) -> Vec<EvaluatedVideo> {
+    pub(super) fn evaluated(
+        evidence: &[AffinityEvidence],
+        now: DateTime<Utc>,
+    ) -> Vec<EvaluatedVideo> {
         let mut videos: Vec<EvaluatedVideo> = evidence
             .iter()
             .filter_map(|evidence| match *evidence {
@@ -117,7 +136,7 @@ impl SourceAffinity {
         videos
     }
 
-    fn weight(at: DateTime<Utc>, now: DateTime<Utc>) -> f64 {
+    pub(super) fn weight(at: DateTime<Utc>, now: DateTime<Utc>) -> f64 {
         let age_days = (now - at).num_seconds().max(0) as f64 / SECONDS_PER_DAY;
         0.5_f64.powf(age_days / WEIGHT_HALF_LIFE_DAYS)
     }
@@ -141,9 +160,9 @@ impl SourceAffinity {
     }
 }
 
-struct EvaluatedVideo {
-    published_at: DateTime<Utc>,
-    outcome: VideoOutcome,
+pub(super) struct EvaluatedVideo {
+    pub(super) published_at: DateTime<Utc>,
+    pub(super) outcome: VideoOutcome,
     favorite: bool,
 }
 

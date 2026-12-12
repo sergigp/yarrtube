@@ -1,6 +1,7 @@
 use super::*;
 use crate::application::http::test_support::{ai_verdict, categorization_resetter, user_verdict};
 use crate::application::http::test_support::{home_signals_reader, video_play_recorder};
+use crate::application::http::videos::dto::MoodReasonResponse;
 use crate::application::http::videos::dto::{
     NewForYouReasonResponse, StartPlayRequest, StartPlayResponse,
 };
@@ -9,6 +10,7 @@ use crate::domain::channel::{Channel, VideoLimit};
 use crate::domain::channel_video::ChannelVideo;
 use crate::domain::event::{DomainEvent, ScheduledEvent};
 use crate::domain::home_visit::{HomeImpression, HomeRow, HomeSpot, HomeVisitId, RowPosition};
+use crate::domain::llm_server::OllamaUrl;
 use crate::domain::playlist::{Playlist, PlaylistKind, PlaylistName, PlaylistPath};
 use crate::domain::playlist_video::PlaylistVideo;
 use crate::domain::preferences::{Preferences, SummaryModel, SummarySettings};
@@ -28,6 +30,7 @@ use crate::domain::video_category::{Verdict, VideoCategoriesChanged};
 use crate::domain::video_metadata::VideoMetadata;
 use crate::domain::video_play::{NewVideoPlay, PlayOrigin, VideoPlay, VideoPlayId};
 use crate::domain::video_summary::{SummaryText, VideoSummary};
+use crate::domain::video_tags::{Mood, TagAuthor, Topic, VideoTags};
 use crate::infrastructure::repositories::filesystem_video_file_repository::FakeVideoFileRepository;
 use crate::infrastructure::repositories::sqlite_category_repository::{
     CategoryRepository, SqliteCategoryRepository,
@@ -73,6 +76,9 @@ use crate::infrastructure::repositories::sqlite_video_repository::{
 };
 use crate::infrastructure::repositories::sqlite_video_summary_repository::{
     SqliteVideoSummaryRepository, VideoSummaryRepository,
+};
+use crate::infrastructure::repositories::sqlite_video_tags_repository::{
+    SqliteVideoTagsRepository, VideoTagsRepository,
 };
 use crate::infrastructure::shared::category_lock::CategoryLock;
 use crate::infrastructure::shared::domain_events::event_publisher::SqliteEventPublisher;
@@ -2093,6 +2099,8 @@ async fn it_should_show_videos_left_out_of_a_full_section_further_down_on_home()
                 .into_iter()
                 .chain(numbered_started_videos(3..7))
                 .collect(),
+            listen: vec![],
+            focus: vec![],
         })
     );
 }
@@ -9647,6 +9655,410 @@ async fn it_should_leave_new_for_you_empty_if_turned_off() {
     );
 }
 
+#[tokio::test]
+async fn it_should_retry_a_failed_tagging() {
+    let db = TestDatabase::new();
+    let video_repository = SqliteVideoRepository::new(db.database());
+    let video = Video {
+        tagging: StepState::pending().give_up(fixed_timestamp() - Duration::days(1)),
+        ..new_video(
+            YoutubeVideoId::new("vid1").unwrap(),
+            "My Video",
+            fixed_timestamp(),
+        )
+    };
+    video_repository.insert(&video).unwrap();
+
+    let response = retry_video(
+        State(video_retrier(&db)),
+        Path(video.id.as_str().to_string()),
+    )
+    .await;
+
+    assert_eq!(response, Ok(StatusCode::NO_CONTENT));
+    assert_eq!(
+        video_repository.find(&video.id).unwrap(),
+        Some(Video {
+            version: 1,
+            updated_at: fixed_timestamp(),
+            tagging: StepState::pending(),
+            ..video
+        })
+    );
+}
+
+#[tokio::test]
+async fn it_should_list_tagged_videos_under_their_mood_rows_on_home() {
+    let db = TestDatabase::new();
+    ai_on(&db);
+    seed_channel(&db, "@talks");
+    (1..=3).for_each(|i| seed_mood_video(&db, "@talks", &format!("l{i}"), i, Mood::Listen));
+    (4..=6).for_each(|i| seed_mood_video(&db, "@talks", &format!("f{i}"), i, Mood::Focus));
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(
+        (home.listen, home.focus),
+        (ids(&["l3", "l2", "l1"]), ids(&["f6", "f5", "f4"]))
+    );
+}
+
+#[tokio::test]
+async fn it_should_leave_light_and_watched_videos_out_of_mood_rows_on_home() {
+    let db = TestDatabase::new();
+    ai_on(&db);
+    seed_channel(&db, "@talks");
+    (1..=3).for_each(|i| seed_mood_video(&db, "@talks", &format!("l{i}"), i, Mood::Listen));
+    seed_mood_video(&db, "@talks", "light", 4, Mood::Light);
+    let watched = downloaded_video("seen", "seen", None, 5)
+        .mark_watched(watched_timestamp(), WatchedVia::Manual);
+    seed_tagged(&db, "@talks", &watched, 5, Some(Mood::Listen), &[]);
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(
+        (home.listen, home.focus),
+        (ids(&["l3", "l2", "l1"]), ids(&[]))
+    );
+}
+
+#[tokio::test]
+async fn it_should_not_repeat_a_continue_watching_video_in_a_mood_row_on_home() {
+    let db = TestDatabase::new();
+    ai_on(&db);
+    seed_channel(&db, "@talks");
+    (1..=3).for_each(|i| seed_mood_video(&db, "@talks", &format!("l{i}"), i, Mood::Listen));
+    let started = started_video(
+        "started",
+        "Started",
+        120,
+        watched_timestamp() - Duration::days(1),
+    );
+    seed_tagged(&db, "@talks", &started, 4, Some(Mood::Listen), &[]);
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(
+        (home.continue_watching, home.listen),
+        (ids(&["started"]), ids(&["l3", "l2", "l1"]))
+    );
+}
+
+#[tokio::test]
+async fn it_should_cap_a_mood_row_at_6_on_home() {
+    let db = TestDatabase::new();
+    ai_on(&db);
+    seed_channel(&db, "@talks");
+    (1..=8).for_each(|i| seed_mood_video(&db, "@talks", &format!("l{i}"), i, Mood::Listen));
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(home.listen, ids(&["l8", "l7", "l6", "l5", "l4", "l3"]));
+}
+
+#[tokio::test]
+async fn it_should_give_an_untagged_video_its_channels_dominant_mood_on_home() {
+    let db = TestDatabase::new();
+    ai_on(&db);
+    seed_channel(&db, "@talks");
+    (1..=5).for_each(|i| seed_mood_video(&db, "@talks", &format!("l{i}"), i, Mood::Listen));
+    seed_video_of(&db, "@talks", &downloaded_video("new", "new", None, 6), 6);
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(home.listen, ids(&["new", "l5", "l4", "l3", "l2", "l1"]));
+}
+
+#[tokio::test]
+async fn it_should_leave_a_mood_row_empty_with_fewer_than_3_own_moods_on_home() {
+    let db = TestDatabase::new();
+    ai_on(&db);
+    seed_channel(&db, "@talks");
+    (1..=2).for_each(|i| seed_mood_video(&db, "@talks", &format!("l{i}"), i, Mood::Listen));
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(home.listen, ids(&[]));
+}
+
+#[tokio::test]
+async fn it_should_drop_categories_and_quick_watches_while_a_mood_row_shows_on_home() {
+    let db = TestDatabase::new();
+    ai_on(&db);
+    seed_category_and_quick_watch(&db);
+    (1..=3).for_each(|i| seed_mood_video(&db, "@talks", &format!("l{i}"), i, Mood::Listen));
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(
+        (home.listen, home.categories, home.quick_watches),
+        (ids(&["l3", "l2", "l1"]), vec![], ids(&[]))
+    );
+}
+
+#[tokio::test]
+async fn it_should_keep_categories_and_quick_watches_while_no_mood_row_shows_on_home() {
+    let db = TestDatabase::new();
+    ai_on(&db);
+    seed_category_and_quick_watch(&db);
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(
+        (home.listen, home.categories, home.quick_watches),
+        (
+            ids(&[]),
+            vec![("Chess".to_string(), ids(&["@chess2", "@chess1"]))],
+            ids(&["short"])
+        )
+    );
+}
+
+#[tokio::test]
+async fn it_should_list_no_mood_rows_if_ai_is_off_on_home() {
+    let db = TestDatabase::new();
+    save_preferences(&db, Preferences::default());
+    seed_channel(&db, "@talks");
+    (1..=3).for_each(|i| seed_mood_video(&db, "@talks", &format!("l{i}"), i, Mood::Listen));
+
+    let home = home_ids(&db).await;
+
+    assert_eq!((home.listen, home.focus), (ids(&[]), ids(&[])));
+}
+
+#[tokio::test]
+async fn it_should_list_the_same_home_as_untagged_videos_if_ai_is_off_on_home() {
+    let tagged = TestDatabase::new();
+    let untagged = TestDatabase::new();
+    save_preferences(&tagged, Preferences::default());
+    save_preferences(&untagged, Preferences::default());
+    seed_channel(&tagged, "@talks");
+    seed_channel(&untagged, "@talks");
+    (1..=4).for_each(|i| {
+        let video = video_lasting(&format!("l{i}"), &format!("Talk {i}"), Some(600), i);
+        seed_tagged(&tagged, "@talks", &video, i, Some(Mood::Listen), &["chess"]);
+        seed_video_of(&untagged, "@talks", &video, i);
+    });
+
+    let home_tagged = home(home_video_searcher(&tagged)).await.unwrap();
+    let home_untagged = home(home_video_searcher(&untagged)).await.unwrap();
+
+    let quick_watches: Vec<String> = home_untagged
+        .quick_watches
+        .iter()
+        .map(|video| video.youtube_id.clone())
+        .collect();
+    assert_eq!(
+        (home_tagged, quick_watches),
+        (home_untagged, ids(&["l4", "l3", "l2", "l1"]))
+    );
+}
+
+#[tokio::test]
+async fn it_should_list_no_mood_rows_if_moods_are_turned_off_on_home() {
+    let db = TestDatabase::new();
+    save_preferences(
+        &db,
+        Preferences {
+            home_show_moods: false,
+            ..ai_on_preferences()
+        },
+    );
+    seed_channel(&db, "@talks");
+    (1..=3).for_each(|i| seed_mood_video(&db, "@talks", &format!("l{i}"), i, Mood::Listen));
+
+    let home = home_ids(&db).await;
+
+    assert_eq!((home.listen, home.focus), (ids(&[]), ids(&[])));
+}
+
+#[tokio::test]
+async fn it_should_keep_latest_videos_newest_first_while_mood_rows_show_on_home() {
+    let db = TestDatabase::new();
+    ai_on(&db);
+    seed_channel(&db, "@talks");
+    (1..=3).for_each(|i| seed_mood_video(&db, "@talks", &format!("l{i}"), i, Mood::Listen));
+    seed_video_of(&db, "@talks", &downloaded_video("new1", "new1", None, 4), 4);
+    seed_video_of(&db, "@talks", &downloaded_video("new2", "new2", None, 5), 5);
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(home.latest, ids(&["new2", "new1"]));
+}
+
+#[tokio::test]
+async fn it_should_rank_a_followed_topic_above_the_rest_of_its_channel_on_home() {
+    let db = TestDatabase::new();
+    ai_on_without_new_for_you(&db);
+    seed_topic_history(&db);
+    seed_published(
+        &db,
+        "other",
+        3,
+        watched_timestamp(),
+        Some(Mood::Listen),
+        &["cooking"],
+    );
+    seed_published(
+        &db,
+        "liked",
+        2,
+        watched_timestamp(),
+        Some(Mood::Listen),
+        &["chess"],
+    );
+    seed_published(
+        &db,
+        "plain",
+        4,
+        watched_timestamp(),
+        Some(Mood::Listen),
+        &[],
+    );
+
+    let home = home_ids(&db).await;
+
+    assert_eq!(home.listen, ids(&["liked", "plain", "other"]));
+}
+
+#[tokio::test]
+async fn it_should_rank_by_source_affinity_if_ai_is_off_on_home() {
+    let db = TestDatabase::new();
+    seed_topic_history(&db);
+    seed_published(
+        &db,
+        "other",
+        3,
+        watched_timestamp(),
+        Some(Mood::Listen),
+        &["cooking"],
+    );
+    seed_published(
+        &db,
+        "liked",
+        2,
+        watched_timestamp(),
+        Some(Mood::Listen),
+        &["chess"],
+    );
+
+    let home = home(home_video_searcher(&db)).await.unwrap();
+
+    assert_eq!(
+        home.new_for_you
+            .into_iter()
+            .map(|video| video.youtube_id)
+            .collect::<Vec<String>>(),
+        ids(&["other", "liked"])
+    );
+}
+
+#[tokio::test]
+async fn it_should_explain_a_mood_card_by_its_topic_on_home() {
+    let db = TestDatabase::new();
+    ai_on_without_new_for_you(&db);
+    seed_topic_history(&db);
+    (1..=3).for_each(|i| {
+        seed_published(
+            &db,
+            &format!("l{i}"),
+            i,
+            watched_timestamp(),
+            Some(Mood::Listen),
+            &["chess"],
+        )
+    });
+
+    let home = home(home_video_searcher(&db)).await.unwrap();
+
+    assert_eq!(
+        home.listen.into_iter().next().map(|video| video.reason),
+        Some(MoodReasonResponse {
+            kind: "topic_affinity".to_string(),
+            watched_share: None
+        })
+    );
+}
+
+#[tokio::test]
+async fn it_should_explain_a_mood_card_by_its_sources_watched_share_on_home() {
+    let db = TestDatabase::new();
+    ai_on_without_new_for_you(&db);
+    seed_channel(&db, "@talks");
+    (1..=6).for_each(|i| seed_history_video(&db, &format!("w{i}"), i, true, &[]));
+    (1..=3).for_each(|i| {
+        seed_published(
+            &db,
+            &format!("l{i}"),
+            10 + i,
+            watched_timestamp(),
+            Some(Mood::Listen),
+            &[],
+        )
+    });
+
+    let home = home(home_video_searcher(&db)).await.unwrap();
+
+    assert_eq!(
+        home.listen.into_iter().next().map(|video| video.reason),
+        Some(MoodReasonResponse {
+            kind: "high_affinity".to_string(),
+            watched_share: Some(1.0)
+        })
+    );
+}
+
+#[tokio::test]
+async fn it_should_explain_a_mood_card_by_its_mood_on_home() {
+    let db = TestDatabase::new();
+    ai_on(&db);
+    seed_channel(&db, "@talks");
+    (1..=3).for_each(|i| seed_mood_video(&db, "@talks", &format!("l{i}"), i, Mood::Listen));
+
+    let home = home(home_video_searcher(&db)).await.unwrap();
+
+    assert_eq!(
+        home.listen.into_iter().next().map(|video| video.reason),
+        Some(MoodReasonResponse {
+            kind: "mood".to_string(),
+            watched_share: None
+        })
+    );
+}
+
+#[tokio::test]
+async fn it_should_measure_a_topic_against_the_tagged_videos_of_its_source_on_home() {
+    let db = TestDatabase::new();
+    ai_on_without_new_for_you(&db);
+    seed_channel(&db, "@talks");
+    (1..=6).for_each(|i| seed_history_video(&db, &format!("chess{i}"), i, true, &["chess"]));
+    (7..=12).for_each(|i| {
+        let untagged = downloaded_video(&format!("untagged{i}"), "untagged", None, i);
+        seed_video_of(&db, "@talks", &untagged, i);
+        save_published_at(&db, &untagged, watched_timestamp() - Duration::days(14), i);
+    });
+    (1..=3).for_each(|i| {
+        seed_published(
+            &db,
+            &format!("l{i}"),
+            20 + i,
+            watched_timestamp(),
+            Some(Mood::Listen),
+            &["chess"],
+        )
+    });
+
+    let home = home(home_video_searcher(&db)).await.unwrap();
+
+    assert_eq!(
+        home.listen.into_iter().next().map(|video| video.reason),
+        Some(MoodReasonResponse {
+            kind: "mood".to_string(),
+            watched_share: None
+        })
+    );
+}
+
 async fn favorite(video_favoriter: VideoFavoriter, id: &str) -> Result<StatusCode, ApiError> {
     favorite_video(State(video_favoriter), Path(id.to_string())).await
 }
@@ -10067,6 +10479,8 @@ fn empty_home() -> HomeResponse {
         categories: vec![],
         quick_watches: vec![],
         latest: vec![],
+        listen: vec![],
+        focus: vec![],
     }
 }
 
@@ -11083,6 +11497,8 @@ struct HomeIds {
     categories: Vec<(String, Vec<String>)>,
     quick_watches: Vec<String>,
     latest: Vec<String>,
+    listen: Vec<String>,
+    focus: Vec<String>,
 }
 
 async fn home_ids(db: &TestDatabase) -> HomeIds {
@@ -11093,7 +11509,15 @@ async fn home_ids(db: &TestDatabase) -> HomeIds {
             .map(|video| video.youtube_id)
             .collect::<Vec<String>>()
     };
+    let mood_ids = |videos: Vec<crate::application::http::videos::dto::MoodVideoResponse>| {
+        videos
+            .into_iter()
+            .map(|video| video.youtube_id)
+            .collect::<Vec<String>>()
+    };
     HomeIds {
+        listen: mood_ids(home.listen),
+        focus: mood_ids(home.focus),
         new_for_you: home
             .new_for_you
             .into_iter()
@@ -11120,4 +11544,152 @@ fn save_started(db: &TestDatabase, youtube_id: &str, days_ago: i64) -> Video {
     );
     save_published(db, "@somechannel", &video, fixed_timestamp());
     video
+}
+
+fn ids(youtube_ids: &[&str]) -> Vec<String> {
+    youtube_ids.iter().map(|id| id.to_string()).collect()
+}
+
+fn ai_on_preferences() -> Preferences {
+    Preferences {
+        ai_enabled: true,
+        ollama_url: Some(OllamaUrl::new("http://localhost:11434").unwrap()),
+        ..Preferences::default()
+    }
+}
+
+fn ai_on(db: &TestDatabase) {
+    save_preferences(db, ai_on_preferences());
+}
+
+/// AI on and "New for you" off, so the mood rows get every candidate.
+fn ai_on_without_new_for_you(db: &TestDatabase) {
+    save_preferences(
+        db,
+        Preferences {
+            home_show_new_for_you: false,
+            ..ai_on_preferences()
+        },
+    );
+}
+
+fn seed_channel(db: &TestDatabase, handle: &str) {
+    SqliteChannelRepository::new(db.database())
+        .insert(&channel(handle, None))
+        .unwrap();
+}
+
+fn seed_video_of(db: &TestDatabase, handle: &str, video: &Video, position: i64) {
+    save_channel_video(
+        &SqliteVideoRepository::new(db.database()),
+        &SqliteChannelVideoRepository::new(db.database()),
+        handle,
+        video,
+        position,
+    );
+}
+
+fn seed_tagged(
+    db: &TestDatabase,
+    handle: &str,
+    video: &Video,
+    position: i64,
+    mood: Option<Mood>,
+    topics: &[&str],
+) {
+    seed_video_of(db, handle, video, position);
+    SqliteVideoTagsRepository::new(db.database())
+        .save(&VideoTags {
+            video_id: video.id.clone(),
+            mood,
+            topics: topics
+                .iter()
+                .map(|topic| Topic::new(*topic).unwrap())
+                .collect(),
+            decided_by: TagAuthor::Ai,
+            model: "qwen3:4b".to_string(),
+            tagged_at: fixed_timestamp(),
+        })
+        .unwrap();
+}
+
+/// A downloaded, unwatched video of `handle` tagged with `mood`.
+fn seed_mood_video(db: &TestDatabase, handle: &str, youtube_id: &str, position: i64, mood: Mood) {
+    let video = downloaded_video(youtube_id, youtube_id, None, position);
+    seed_tagged(db, handle, &video, position, Some(mood), &[]);
+}
+
+/// A tagged video of `@talks` published at `published_at`.
+fn seed_published(
+    db: &TestDatabase,
+    youtube_id: &str,
+    position: i64,
+    published_at: DateTime<Utc>,
+    mood: Option<Mood>,
+    topics: &[&str],
+) {
+    let video = downloaded_video(youtube_id, youtube_id, None, position);
+    seed_tagged(db, "@talks", &video, position, mood, topics);
+    save_published_at(db, &video, published_at, position);
+}
+
+/// A video of `@talks` published two weeks ago, watched by playing it or not.
+fn seed_history_video(
+    db: &TestDatabase,
+    youtube_id: &str,
+    position: i64,
+    watched: bool,
+    topics: &[&str],
+) {
+    let published_at = watched_timestamp() - Duration::days(14);
+    let video = downloaded_video(youtube_id, youtube_id, None, position);
+    let video = match watched {
+        true => video.mark_watched(
+            published_at + Duration::hours(position),
+            WatchedVia::Playback,
+        ),
+        false => video,
+    };
+    seed_tagged(db, "@talks", &video, position, None, topics);
+    save_published_at(db, &video, published_at, position);
+}
+
+/// `@talks` with 6 watched chess videos and 6 unwatched cooking ones.
+fn seed_topic_history(db: &TestDatabase) {
+    seed_channel(db, "@talks");
+    (10..16).for_each(|i| seed_history_video(db, &format!("chess{i}"), i, true, &["chess"]));
+    (20..26).for_each(|i| seed_history_video(db, &format!("cooking{i}"), i, false, &["cooking"]));
+}
+
+fn save_published_at(db: &TestDatabase, video: &Video, published_at: DateTime<Utc>, index: i64) {
+    let tempdir = tempfile::tempdir().unwrap();
+    SqliteVideoMetadataRepository::new(db.database())
+        .save(
+            &video.id,
+            &VideoMetadata {
+                published_at,
+                ..video_metadata()
+            },
+            &EpisodeNumber::from_columns(2027, 10_100 + index as u32).unwrap(),
+            &tempdir.path().join("video.nfo"),
+        )
+        .unwrap();
+}
+
+/// A "Chess" category of two videos and `@talks` with one short video.
+fn seed_category_and_quick_watch(db: &TestDatabase) {
+    save_category_channel(db, "Chess", "@chess", 1..3);
+    seed_channel(db, "@talks");
+    let short = Video {
+        id: VideoId::new("rec-short").unwrap(),
+        ..downloaded_video("short", "short", None, 0)
+    };
+    let short = short.mark_downloaded(
+        Quality::High,
+        "short.mp4",
+        None,
+        Some(60),
+        DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
+    );
+    seed_video_of(db, "@talks", &short, 0);
 }

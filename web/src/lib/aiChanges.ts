@@ -21,6 +21,11 @@ const NAMES: [keyof PreferencesPatch, string][] = [
   ['categorization_temperature', 'Categorization temperature'],
   ['categorization_thinking', 'Categorization thinking'],
   ['categorization_prompt', 'Categorization prompt'],
+  ['tagging_enabled', 'Tagging'],
+  ['tagging_model', 'Tagging model'],
+  ['anthropic_tagging_model', 'Tagging model'],
+  ['anthropic_tagging_effort', 'Tagging effort'],
+  ['tagging_context_length', 'Tagging context length'],
 ]
 
 /** Human names of the changed settings, deduped, in page order. */

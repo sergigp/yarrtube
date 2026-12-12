@@ -52,6 +52,7 @@ const SOURCE_LAST_SYNCED_AT_SQL: &str =
 const DISCARDED_VIDEOS_SQL: &str = include_str!("../../../migrations/0034_discarded_videos.sql");
 const VIDEO_FAVORITES_SQL: &str = include_str!("../../../migrations/0035_video_favorites.sql");
 const HOME_SIGNALS_SQL: &str = include_str!("../../../migrations/0036_home_signals.sql");
+const VIDEO_TAGGING_SQL: &str = include_str!("../../../migrations/0037_video_tagging.sql");
 
 pub fn apply(conn: &mut Connection) -> anyhow::Result<()> {
     Migrations::new(migrations())
@@ -102,6 +103,7 @@ fn migrations() -> Vec<M<'static>> {
         M::up(DISCARDED_VIDEOS_SQL),
         M::up(VIDEO_FAVORITES_SQL),
         M::up(HOME_SIGNALS_SQL),
+        M::up(VIDEO_TAGGING_SQL),
     ]
 }
 
@@ -183,6 +185,8 @@ mod tests {
                 "video_metadata",
                 "video_plays",
                 "video_summaries",
+                "video_tags",
+                "video_topics",
                 "video_transcripts",
                 "videos",
             ]
@@ -1472,6 +1476,32 @@ mod tests {
 
     /// Each video's id with a step's status and failed attempts, in
     /// insertion order.
+    #[test]
+    fn it_should_start_stored_videos_with_a_pending_tagging_when_migrating() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 36);
+        conn.execute_batch(
+            "INSERT INTO videos (id, youtube_id, title, status, created_at, updated_at)
+             VALUES ('stored', 'yt1', 'Title', 'DOWNLOADED', '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00');",
+        )
+        .unwrap();
+
+        apply(&mut conn).unwrap();
+
+        let tagging = conn.query_row(
+            "SELECT tagging_status, tagging_failed_attempts, tagging_last_failed_at FROM videos",
+            [],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, u32>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                ))
+            },
+        );
+        assert_eq!(tagging, Ok(("PENDING".to_string(), 0, None)));
+    }
+
     fn step_columns(
         conn: &Connection,
         status: &str,

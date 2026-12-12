@@ -1,10 +1,12 @@
 use super::*;
+use crate::application::http::test_support;
 use crate::application::http::test_support::categorization_resetter;
 use crate::domain::category::{Category, CategoryColor, CategoryId, CategoryName, CategoryPrompt};
-use crate::domain::llm_server::Effort;
+use crate::domain::llm_server::{Effort, OllamaUrl};
 use crate::domain::preferences::{
     AiProvider, AnthropicSettings, CategorizationSettings, PlaylistOrder, PlaylistWatched,
-    PlexPlaylistSettings, Preferences, ResolvedPreferences, SummarySettings,
+    PlexPlaylistSettings, Preferences, ResolvedPreferences, SummarySettings, TaggingModel,
+    TaggingSettings,
 };
 use crate::domain::services::{PlexEpisodeFinder, PlexLabelSyncer, VideoOwnerFinder};
 use crate::domain::task::{ScheduledTask, Task, TaskStatus};
@@ -358,6 +360,7 @@ async fn it_should_reset_failed_verdicts_when_the_categorization_model_changes()
             categorization_resetter(db.database()),
             false,
             None,
+            test_support::tag_backfiller(db.database(), fixed_timestamp()),
         );
 
         update(preferences_updater, request).await.unwrap();
@@ -428,6 +431,7 @@ async fn it_should_reset_failed_verdicts_when_the_categorization_generation_sett
             categorization_resetter(db.database()),
             false,
             None,
+            test_support::tag_backfiller(db.database(), fixed_timestamp()),
         );
 
         update(preferences_updater, request).await.unwrap();
@@ -508,6 +512,7 @@ async fn it_should_keep_failed_verdicts_when_the_same_settings_are_saved() {
             categorization_resetter(db.database()),
             false,
             None,
+            test_support::tag_backfiller(db.database(), fixed_timestamp()),
         );
 
         update(preferences_updater, request).await.unwrap();
@@ -536,6 +541,7 @@ async fn it_should_keep_failed_verdicts_when_the_shipped_categorization_prompt_i
         categorization_resetter(db.database()),
         false,
         None,
+        test_support::tag_backfiller(db.database(), fixed_timestamp()),
     );
     let request = UpdatePreferencesRequest {
         categorization_prompt: Some(Some(CategorizationPrompt::shipped().as_str().to_string())),
@@ -1354,6 +1360,7 @@ async fn it_should_save_the_anthropic_provider_and_settings() {
         categorization_resetter(db.database()),
         true,
         None,
+        test_support::tag_backfiller(db.database(), fixed_timestamp()),
     );
     let request = UpdatePreferencesRequest {
         ai_provider: Some("anthropic".to_string()),
@@ -1388,6 +1395,7 @@ async fn it_should_save_the_anthropic_provider_and_settings() {
                 summaries_effort: Effort::High,
                 categorization_model: CategorizationModel::new("claude-opus-5-5").unwrap(),
                 categorization_effort: Effort::Medium,
+                ..Default::default()
             },
             ..ollama_settings
         })
@@ -1463,6 +1471,7 @@ async fn it_should_enable_ai_on_anthropic_without_an_ollama_url() {
         categorization_resetter(db.database()),
         true,
         None,
+        test_support::tag_backfiller(db.database(), fixed_timestamp()),
     );
     let request = UpdatePreferencesRequest {
         ai_enabled: Some(true),
@@ -1543,6 +1552,7 @@ async fn it_should_reset_failed_summaries_when_the_provider_changes() {
             categorization_resetter(db.database()),
             true,
             None,
+            test_support::tag_backfiller(db.database(), fixed_timestamp()),
         );
 
         update(preferences_updater, request).await.unwrap();
@@ -1609,6 +1619,7 @@ async fn it_should_reset_failed_verdicts_when_the_anthropic_categorization_effor
             categorization_resetter(db.database()),
             true,
             None,
+            test_support::tag_backfiller(db.database(), fixed_timestamp()),
         );
 
         update(preferences_updater, request).await.unwrap();
@@ -1748,6 +1759,7 @@ async fn it_should_request_a_label_sync_now_when_a_playlist_preference_changes()
         categorization_resetter(db.database()),
         false,
         Some(label_syncer(&db, task_repository.clone())),
+        test_support::tag_backfiller(db.database(), fixed_timestamp()),
     );
     let request = UpdatePreferencesRequest {
         plex_playlist_watched: Some("drop".to_string()),
@@ -1786,6 +1798,7 @@ async fn it_should_not_request_a_label_sync_when_a_playlist_preference_is_saved_
         categorization_resetter(db.database()),
         false,
         Some(label_syncer(&db, task_repository.clone())),
+        test_support::tag_backfiller(db.database(), fixed_timestamp()),
     );
     let request = UpdatePreferencesRequest {
         plex_playlist_order: Some("newest_first".to_string()),
@@ -1820,6 +1833,7 @@ async fn it_should_save_a_playlist_preference_without_plex_configured() {
         categorization_resetter(db.database()),
         false,
         None,
+        test_support::tag_backfiller(db.database(), fixed_timestamp()),
     );
     let request = UpdatePreferencesRequest {
         plex_playlist_order: Some("oldest_first".to_string()),
@@ -1893,6 +1907,280 @@ async fn it_should_save_home_show_new_for_you() {
     );
 }
 
+#[tokio::test]
+async fn it_should_read_the_tagging_defaults() {
+    let db = TestDatabase::new();
+    let preferences_searcher = PreferencesSearcher::new(
+        Arc::new(SqlitePreferencesRepository::new(db.database())),
+        Arc::new(SqliteCategoryRepository::new(db.database())),
+        false,
+    );
+
+    let response = get(preferences_searcher).await;
+
+    assert_eq!(
+        response,
+        Ok(PreferencesResponse {
+            home_show_moods: true,
+            tagging_enabled: true,
+            tagging_model: "qwen3:4b".to_string(),
+            tagging_context_length: 8192,
+            anthropic_tagging_model: "claude-haiku-5-5".to_string(),
+            anthropic_tagging_effort: "low".to_string(),
+            ..all_on_response()
+        })
+    );
+}
+
+#[tokio::test]
+async fn it_should_save_the_tagging_settings() {
+    let db = TestDatabase::new();
+    let repository = Arc::new(SqlitePreferencesRepository::new(db.database()));
+    let preferences_updater = preferences_updater(&db, repository.clone());
+    let request = UpdatePreferencesRequest {
+        tagging_enabled: Some(false),
+        tagging_model: Some("gemma3:4b".to_string()),
+        tagging_context_length: Some(4096),
+        anthropic_tagging_model: Some("claude-sonnet-5-5".to_string()),
+        anthropic_tagging_effort: Some("medium".to_string()),
+        ..UpdatePreferencesRequest::default()
+    };
+
+    let response = update(preferences_updater, request).await;
+
+    assert_eq!(
+        response,
+        Ok(PreferencesResponse {
+            tagging_enabled: false,
+            tagging_model: "gemma3:4b".to_string(),
+            tagging_context_length: 4096,
+            anthropic_tagging_model: "claude-sonnet-5-5".to_string(),
+            anthropic_tagging_effort: "medium".to_string(),
+            ..all_on_response()
+        })
+    );
+    assert_eq!(
+        repository.find().unwrap(),
+        Some(Preferences {
+            tagging: TaggingSettings {
+                enabled: false,
+                model: TaggingModel::new("gemma3:4b").unwrap(),
+                context_length: ContextLength::new(4096).unwrap(),
+            },
+            anthropic: AnthropicSettings {
+                tagging_model: TaggingModel::new("claude-sonnet-5-5").unwrap(),
+                tagging_effort: Effort::Medium,
+                ..Default::default()
+            },
+            ..Preferences::default()
+        })
+    );
+}
+
+#[tokio::test]
+async fn it_should_fail_to_save_if_the_tagging_model_is_blank() {
+    let request = UpdatePreferencesRequest {
+        tagging_model: Some("  ".to_string()),
+        ..UpdatePreferencesRequest::default()
+    };
+
+    let response = update(any_preferences_updater(), request).await;
+
+    assert_eq!(
+        response,
+        Err(ApiError::bad_request(
+            "Tagging model must be named (got \"  \")"
+        ))
+    );
+}
+
+#[tokio::test]
+async fn it_should_fail_to_save_if_the_tagging_context_length_is_out_of_range() {
+    let request = UpdatePreferencesRequest {
+        tagging_context_length: Some(512),
+        ..UpdatePreferencesRequest::default()
+    };
+
+    let response = update(any_preferences_updater(), request).await;
+
+    assert_eq!(
+        response,
+        Err(ApiError::bad_request(
+            "Context length must be between 1024 and 131072 (got 512)"
+        ))
+    );
+}
+
+#[tokio::test]
+async fn it_should_fail_to_save_if_the_tagging_effort_is_unknown() {
+    let request = UpdatePreferencesRequest {
+        anthropic_tagging_effort: Some("max".to_string()),
+        ..UpdatePreferencesRequest::default()
+    };
+
+    let response = update(any_preferences_updater(), request).await;
+
+    assert_eq!(
+        response,
+        Err(ApiError::bad_request(
+            "Effort must be \"low\", \"medium\" or \"high\" (got \"max\")"
+        ))
+    );
+}
+
+#[tokio::test]
+async fn it_should_turn_mood_rows_off() {
+    let db = TestDatabase::new();
+    let repository = Arc::new(SqlitePreferencesRepository::new(db.database()));
+    let preferences_updater = preferences_updater(&db, repository.clone());
+    let request = UpdatePreferencesRequest {
+        home_show_moods: Some(false),
+        ..UpdatePreferencesRequest::default()
+    };
+
+    let response = update(preferences_updater, request).await;
+
+    assert_eq!(
+        response,
+        Ok(PreferencesResponse {
+            home_show_moods: false,
+            ..all_on_response()
+        })
+    );
+    assert_eq!(
+        repository.find().unwrap(),
+        Some(Preferences {
+            home_show_moods: false,
+            ..Preferences::default()
+        })
+    );
+}
+
+#[tokio::test]
+async fn it_should_retry_failed_taggings_if_a_tagging_setting_changes() {
+    let db = TestDatabase::new();
+    let repository = Arc::new(SqlitePreferencesRepository::new(db.database()));
+    let video_repository = SqliteVideoRepository::new(db.database());
+    let video = failed_tagging_video();
+    video_repository.insert(&video).unwrap();
+    let preferences_updater = preferences_updater(&db, repository);
+    let request = UpdatePreferencesRequest {
+        tagging_model: Some("gemma3:4b".to_string()),
+        ..UpdatePreferencesRequest::default()
+    };
+
+    update(preferences_updater, request).await.unwrap();
+
+    assert_eq!(
+        video_repository.find(&video.id).unwrap(),
+        Some(Video {
+            version: 1,
+            tagging: StepState::pending(),
+            updated_at: fixed_timestamp(),
+            ..video
+        })
+    );
+}
+
+#[tokio::test]
+async fn it_should_retry_failed_taggings_if_the_ollama_url_changes() {
+    let db = TestDatabase::new();
+    let repository = Arc::new(SqlitePreferencesRepository::new(db.database()));
+    repository.save(&ai_on_tagging_off()).unwrap();
+    let video_repository = SqliteVideoRepository::new(db.database());
+    let video = failed_tagging_video();
+    video_repository.insert(&video).unwrap();
+    let preferences_updater = preferences_updater(&db, repository);
+    let request = UpdatePreferencesRequest {
+        ollama_url: Some("http://other.local:11434".to_string()),
+        ..UpdatePreferencesRequest::default()
+    };
+
+    update(preferences_updater, request).await.unwrap();
+
+    assert_eq!(
+        video_repository.find(&video.id).unwrap(),
+        Some(Video {
+            version: 1,
+            tagging: StepState::pending(),
+            updated_at: fixed_timestamp(),
+            ..video
+        })
+    );
+}
+
+#[tokio::test]
+async fn it_should_keep_failed_taggings_if_tagging_is_only_turned_on() {
+    let db = TestDatabase::new();
+    let repository = Arc::new(SqlitePreferencesRepository::new(db.database()));
+    repository.save(&ai_on_tagging_off()).unwrap();
+    let video_repository = SqliteVideoRepository::new(db.database());
+    let video = failed_tagging_video();
+    video_repository.insert(&video).unwrap();
+    let preferences_updater = preferences_updater(&db, repository);
+    let request = UpdatePreferencesRequest {
+        tagging_enabled: Some(true),
+        ..UpdatePreferencesRequest::default()
+    };
+
+    update(preferences_updater, request).await.unwrap();
+
+    assert_eq!(video_repository.find(&video.id).unwrap(), Some(video));
+}
+
+#[tokio::test]
+async fn it_should_request_a_tag_backfill_if_tagging_becomes_available() {
+    let db = TestDatabase::new();
+    let repository = Arc::new(SqlitePreferencesRepository::new(db.database()));
+    repository.save(&ai_on_tagging_off()).unwrap();
+    let task_repository =
+        SqliteTaskRepository::new(db.database(), Arc::new(FixedClock(fixed_timestamp())));
+    let preferences_updater = preferences_updater(&db, repository);
+    let request = UpdatePreferencesRequest {
+        tagging_enabled: Some(true),
+        ..UpdatePreferencesRequest::default()
+    };
+
+    update(preferences_updater, request).await.unwrap();
+
+    assert_eq!(
+        task_repository.list_non_completed().unwrap(),
+        vec![ScheduledTask {
+            id: 1,
+            task: Task::BackfillTags,
+            status: TaskStatus::Pending,
+            retries: 0,
+            run_at: fixed_timestamp(),
+            created_at: fixed_timestamp(),
+            updated_at: fixed_timestamp(),
+            last_error: None,
+        }]
+    );
+}
+
+#[tokio::test]
+async fn it_should_not_request_a_tag_backfill_if_tagging_was_available() {
+    let db = TestDatabase::new();
+    let repository = Arc::new(SqlitePreferencesRepository::new(db.database()));
+    repository
+        .save(&Preferences {
+            tagging: TaggingSettings::default(),
+            ..ai_on_tagging_off()
+        })
+        .unwrap();
+    let task_repository =
+        SqliteTaskRepository::new(db.database(), Arc::new(FixedClock(fixed_timestamp())));
+    let preferences_updater = preferences_updater(&db, repository);
+    let request = UpdatePreferencesRequest {
+        tagging_model: Some("gemma3:4b".to_string()),
+        ..UpdatePreferencesRequest::default()
+    };
+
+    update(preferences_updater, request).await.unwrap();
+
+    assert_eq!(task_repository.list_non_completed().unwrap(), vec![]);
+}
+
 async fn get(preferences_searcher: PreferencesSearcher) -> Result<PreferencesResponse, ApiError> {
     get_preferences(State(preferences_searcher))
         .await
@@ -1923,6 +2211,7 @@ fn any_preferences_updater() -> PreferencesUpdater {
         categorization_resetter(database()),
         false,
         None,
+        test_support::tag_backfiller(database(), fixed_timestamp()),
     )
 }
 
@@ -1940,6 +2229,7 @@ fn preferences_updater(
         categorization_resetter(db.database()),
         false,
         None,
+        test_support::tag_backfiller(db.database(), fixed_timestamp()),
     )
 }
 
@@ -1981,6 +2271,26 @@ fn pending_label_sync(run_at: DateTime<Utc>) -> ScheduledTask {
         created_at: fixed_timestamp(),
         updated_at: fixed_timestamp(),
         last_error: None,
+    }
+}
+
+fn ai_on_tagging_off() -> Preferences {
+    Preferences {
+        ai_enabled: true,
+        ollama_url: Some(OllamaUrl::new("http://ollama.local:11434").unwrap()),
+        tagging: TaggingSettings {
+            enabled: false,
+            ..TaggingSettings::default()
+        },
+        ..Preferences::default()
+    }
+}
+
+fn failed_tagging_video() -> Video {
+    let created = fixed_timestamp() - Duration::days(1);
+    Video {
+        tagging: StepState::pending().give_up(created),
+        ..Video::create(YoutubeVideoId::new("yt1").unwrap(), "A video", created)
     }
 }
 

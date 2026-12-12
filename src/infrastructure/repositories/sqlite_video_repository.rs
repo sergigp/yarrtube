@@ -11,7 +11,7 @@ use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 use std::collections::HashMap;
 
-const VIDEO_COLUMNS: &str = "id, youtube_id, title, status, quality, filename, thumbnail_filename, duration_seconds, created_at, updated_at, watched_at, playback_position_seconds, synced_at, last_errored_at, last_played_at, season, episode, subtitles_status, subtitle_filename, subtitles_last_checked_at, subtitles_failed_attempts, chapters, chapters_last_checked_at, chapters_failed_attempts, chapters_status, downloaded_height, quality_last_checked_at, quality_failed_attempts, quality_status, summary_status, version, download_failed_attempts, download_failure, thumbnail_status, thumbnail_failed_attempts, thumbnail_last_failed_at, summary_failed_attempts, summary_last_failed_at, categorization_status, categorization_failed_attempts, categorization_last_failed_at, favorited_at, watched_via";
+const VIDEO_COLUMNS: &str = "id, youtube_id, title, status, quality, filename, thumbnail_filename, duration_seconds, created_at, updated_at, watched_at, playback_position_seconds, synced_at, last_errored_at, last_played_at, season, episode, subtitles_status, subtitle_filename, subtitles_last_checked_at, subtitles_failed_attempts, chapters, chapters_last_checked_at, chapters_failed_attempts, chapters_status, downloaded_height, quality_last_checked_at, quality_failed_attempts, quality_status, summary_status, version, download_failed_attempts, download_failure, thumbnail_status, thumbnail_failed_attempts, thumbnail_last_failed_at, summary_failed_attempts, summary_last_failed_at, categorization_status, categorization_failed_attempts, categorization_last_failed_at, favorited_at, watched_via, tagging_status, tagging_failed_attempts, tagging_last_failed_at";
 
 /// A `videos` row as read, before its values are parsed into a `Video`.
 struct VideoRow {
@@ -54,6 +54,9 @@ struct VideoRow {
     summary_failed_attempts: u32,
     summary_last_failed_at: Option<String>,
     categorization_status: String,
+    tagging_status: String,
+    tagging_failed_attempts: u32,
+    tagging_last_failed_at: Option<String>,
     categorization_failed_attempts: u32,
     categorization_last_failed_at: Option<String>,
     favorited_at: Option<String>,
@@ -74,6 +77,9 @@ pub trait VideoRepository: Send + Sync {
     /// Puts every Failed summary back to Pending with no failed attempts,
     /// bumping each changed video's `version`.
     fn reset_failed_summaries(&self, now: DateTime<Utc>) -> anyhow::Result<()>;
+    /// Puts every Failed tagging back to Pending with no failed attempts,
+    /// bumping each changed video's `version`.
+    fn reset_failed_taggings(&self, now: DateTime<Utc>) -> anyhow::Result<()>;
     fn delete(&self, id: &VideoId) -> anyhow::Result<()>;
     /// Every stored copy of a YouTube video, across all playlists/channels.
     fn find_by_youtube_id(&self, youtube_id: &YoutubeVideoId) -> anyhow::Result<Vec<Video>>;
@@ -125,7 +131,7 @@ impl VideoRepository for SqliteVideoRepository {
         conn.execute(
             &format!(
                 "INSERT INTO videos ({VIDEO_COLUMNS}) VALUES ({})",
-                (1..=43)
+                (1..=46)
                     .map(|i| format!("?{i}"))
                     .collect::<Vec<_>>()
                     .join(", ")
@@ -174,6 +180,9 @@ impl VideoRepository for SqliteVideoRepository {
                 Self::encode_timestamp(video.categorization.attempts.last_failed_at),
                 Self::encode_timestamp(video.favorited_at),
                 video.watch.watched_via.map(|via| via.as_str()),
+                video.tagging.status.as_str(),
+                video.tagging.attempts.failed,
+                Self::encode_timestamp(video.tagging.attempts.last_failed_at),
             ],
         )
         .inspect_err(
@@ -226,7 +235,7 @@ impl VideoRepository for SqliteVideoRepository {
         let file = video.download.file.as_ref();
         let conn = self.db.write()?;
         let updated = conn.execute(
-            "UPDATE videos SET youtube_id = ?2, title = ?3, status = ?4, quality = ?5, filename = ?6, thumbnail_filename = ?7, duration_seconds = ?8, updated_at = ?9, watched_at = ?10, playback_position_seconds = ?11, synced_at = ?12, last_errored_at = ?13, last_played_at = ?14, season = ?15, episode = ?16, subtitles_status = ?17, subtitle_filename = ?18, subtitles_last_checked_at = ?19, subtitles_failed_attempts = ?20, chapters = ?21, chapters_last_checked_at = ?22, chapters_failed_attempts = ?23, chapters_status = ?24, downloaded_height = ?25, quality_last_checked_at = ?26, quality_failed_attempts = ?27, quality_status = ?28, summary_status = ?29, download_failed_attempts = ?30, download_failure = ?31, thumbnail_status = ?32, thumbnail_failed_attempts = ?33, thumbnail_last_failed_at = ?34, summary_failed_attempts = ?35, summary_last_failed_at = ?36, categorization_status = ?37, categorization_failed_attempts = ?38, categorization_last_failed_at = ?39, favorited_at = ?40, watched_via = ?42, version = version + 1
+            "UPDATE videos SET youtube_id = ?2, title = ?3, status = ?4, quality = ?5, filename = ?6, thumbnail_filename = ?7, duration_seconds = ?8, updated_at = ?9, watched_at = ?10, playback_position_seconds = ?11, synced_at = ?12, last_errored_at = ?13, last_played_at = ?14, season = ?15, episode = ?16, subtitles_status = ?17, subtitle_filename = ?18, subtitles_last_checked_at = ?19, subtitles_failed_attempts = ?20, chapters = ?21, chapters_last_checked_at = ?22, chapters_failed_attempts = ?23, chapters_status = ?24, downloaded_height = ?25, quality_last_checked_at = ?26, quality_failed_attempts = ?27, quality_status = ?28, summary_status = ?29, download_failed_attempts = ?30, download_failure = ?31, thumbnail_status = ?32, thumbnail_failed_attempts = ?33, thumbnail_last_failed_at = ?34, summary_failed_attempts = ?35, summary_last_failed_at = ?36, categorization_status = ?37, categorization_failed_attempts = ?38, categorization_last_failed_at = ?39, favorited_at = ?40, watched_via = ?42, tagging_status = ?43, tagging_failed_attempts = ?44, tagging_last_failed_at = ?45, version = version + 1
              WHERE id = ?1 AND version = ?41",
             params![
                 video.id.as_str(),
@@ -271,6 +280,9 @@ impl VideoRepository for SqliteVideoRepository {
                 Self::encode_timestamp(video.favorited_at),
                 video.version,
                 video.watch.watched_via.map(|via| via.as_str()),
+                video.tagging.status.as_str(),
+                video.tagging.attempts.failed,
+                Self::encode_timestamp(video.tagging.attempts.last_failed_at),
             ],
         )
         .inspect_err(|e| {
@@ -294,6 +306,20 @@ impl VideoRepository for SqliteVideoRepository {
             ],
         )
         .inspect_err(|e| tracing::error!(error = %e, "failed to reset failed summaries"))?;
+        Ok(())
+    }
+
+    fn reset_failed_taggings(&self, now: DateTime<Utc>) -> anyhow::Result<()> {
+        let conn = self.db.write()?;
+        conn.execute(
+            "UPDATE videos SET tagging_status = ?1, tagging_failed_attempts = 0, tagging_last_failed_at = NULL, updated_at = ?2, version = version + 1 WHERE tagging_status = ?3",
+            params![
+                StepStatus::Pending.as_str(),
+                now.to_rfc3339(),
+                StepStatus::Failed.as_str(),
+            ],
+        )
+        .inspect_err(|e| tracing::error!(error = %e, "failed to reset failed taggings"))?;
         Ok(())
     }
 
@@ -553,6 +579,9 @@ impl SqliteVideoRepository {
             categorization_last_failed_at: row.get(40)?,
             favorited_at: row.get(41)?,
             watched_via: row.get(42)?,
+            tagging_status: row.get(43)?,
+            tagging_failed_attempts: row.get(44)?,
+            tagging_last_failed_at: row.get(45)?,
         })
     }
 
@@ -621,6 +650,12 @@ impl SqliteVideoRepository {
                 row.categorization_failed_attempts,
                 row.categorization_last_failed_at,
                 "categorization_last_failed_at",
+            )?,
+            tagging: Self::decode_step(
+                &row.tagging_status,
+                row.tagging_failed_attempts,
+                row.tagging_last_failed_at,
+                "tagging_last_failed_at",
             )?,
             favorited_at: Self::decode_timestamp(row.favorited_at, "favorited_at")?,
             version: row.version,
@@ -1808,6 +1843,51 @@ mod tests {
         let read = repo.find(&watched.id).unwrap().unwrap().watch;
 
         assert_eq!((read.watched_at, read.watched_via), (Some(now), None));
+    }
+
+    #[test]
+    fn it_should_read_a_video_stored_before_tagging_as_pending() {
+        let db = TestDatabase::new();
+        let repo = SqliteVideoRepository::new(db.database());
+        let now = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let stored = video("Stored", now);
+        repo.insert(&stored).unwrap();
+
+        assert_eq!(
+            repo.find(&stored.id).unwrap().map(|video| video.tagging),
+            Some(crate::domain::video::StepState::pending())
+        );
+    }
+
+    #[test]
+    fn it_should_round_trip_the_tagging_step() {
+        let db = TestDatabase::new();
+        let repo = SqliteVideoRepository::new(db.database());
+        let now = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let retrying = video("Retrying", now).record_tagging_failure(now);
+        repo.insert(&retrying).unwrap();
+        let again = retrying.record_tagging_failure(now);
+        repo.update(&again).unwrap();
+
+        assert_eq!(repo.find(&again.id).unwrap(), Some(again.next_version()));
+    }
+
+    #[test]
+    fn it_should_reset_failed_taggings() {
+        let db = TestDatabase::new();
+        let repo = SqliteVideoRepository::new(db.database());
+        let now = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let failed = (0..11).fold(video("Failed", now), |video, _| {
+            video.record_tagging_failure(now)
+        });
+        repo.insert(&failed).unwrap();
+
+        repo.reset_failed_taggings(now).unwrap();
+
+        assert_eq!(
+            repo.find(&failed.id).unwrap().map(|video| video.tagging),
+            Some(crate::domain::video::StepState::pending())
+        );
     }
 
     fn downloaded(title: &str, created_at_seconds: i64) -> Video {

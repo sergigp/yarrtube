@@ -200,11 +200,29 @@ export type NewForYouReason =
   | { kind: 'fresh_from_followed' }
   | { kind: 'wildcard' }
 
+export type Mood = 'listen' | 'focus'
+
+/** Why a mood row card is there. `watched_share` is 0..1. */
+export type MoodReason =
+  | { kind: 'topic_affinity' }
+  | { kind: 'high_affinity'; watched_share: number }
+  | { kind: 'mood' }
+
+export interface MoodVideo extends HomeVideo {
+  reason: MoodReason
+}
+
 export interface NewForYouVideo extends HomeVideo {
   reason: NewForYouReason
 }
 
-export type HomeRow = 'new_for_you' | 'continue_watching' | 'category' | 'quick_watches' | 'latest'
+export type HomeRow =
+  | 'new_for_you'
+  | Mood
+  | 'continue_watching'
+  | 'category'
+  | 'quick_watches'
+  | 'latest'
 
 /** Where a card sat in a home visit; `category_id` only on the `category` row. */
 export interface HomeSpot {
@@ -232,6 +250,8 @@ export interface HomeVideos {
   categories: HomeCategorySection[]
   quick_watches: HomeVideo[]
   latest: HomeVideo[]
+  listen: MoodVideo[]
+  focus: MoodVideo[]
 }
 
 /** An entry of `GET /api/tasks`. `status` is `pending` or `running`. */
@@ -381,6 +401,7 @@ export interface Preferences {
   home_show_quick_watches: boolean
   home_show_latest: boolean
   home_show_new_for_you: boolean
+  home_show_moods: boolean
   theme: 'light' | 'dark'
   ai_enabled: boolean
   ollama_url: string | null
@@ -392,6 +413,11 @@ export interface Preferences {
   /** The saved prompt, or the shipped one when none is saved. */
   summaries_prompt: string
   summaries_prompt_is_default: boolean
+  tagging_enabled: boolean
+  tagging_model: string
+  tagging_context_length: number
+  anthropic_tagging_model: string
+  anthropic_tagging_effort: Effort
   categorization_enabled: boolean
   categorization_model: string
   /** The saved length, or what Auto sizes it to now. */

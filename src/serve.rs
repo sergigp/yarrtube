@@ -11,11 +11,12 @@ use crate::domain::services::{
     PlaylistUpdater, PlaylistVideoReconciler, PlaylistViewSearcher, PlexEpisodeFinder,
     PlexFolderScanner, PlexLabelSyncer, PlexLabelSyncerApi, PlexStatusSearcher, PlexSyncRequester,
     PlexWatchSyncer, PlexWatchSyncerApi, PreferencesSearcher, PreferencesUpdater, QualityUpgrader,
-    ShowFileWriter, ShowMover, SubtitleFetcher, SubtitleReader, TaskRunNowRequester,
-    TaskViewSearcher, ThumbnailFetcher, VideoCategorizer, VideoCategoryAssigner,
-    VideoCategoryChoiceSearcher, VideoCategoryEditor, VideoDiscarder, VideoDownloader,
-    VideoFavoriter, VideoFileDeleter, VideoOwnerFinder, VideoPlayRecorder, VideoReconciler,
-    VideoRetrier, VideoSearcher, VideoSummarizer, VideoWatchStateUpdater,
+    ShowFileWriter, ShowMover, SubtitleFetcher, SubtitleReader, TagBackfiller, TagBackfillerApi,
+    TaskRunNowRequester, TaskViewSearcher, ThumbnailFetcher, VideoCategorizer,
+    VideoCategoryAssigner, VideoCategoryChoiceSearcher, VideoCategoryEditor, VideoDiscarder,
+    VideoDownloader, VideoFavoriter, VideoFileDeleter, VideoOwnerFinder, VideoPlayRecorder,
+    VideoReconciler, VideoRetrier, VideoSearcher, VideoSummarizer, VideoTagger,
+    VideoWatchStateUpdater,
 };
 use crate::domain::video::STAGING_DIRNAME;
 use crate::infrastructure::client::ytdlp_updater::{RealYtdlpUpdater, YtdlpUpdater, target_path};
@@ -514,6 +515,9 @@ fn prepare_task_queue(
         .map(|syncer| syncer.request_sync(infrastructure.clock.now()))
         .transpose()
         .context("failed to request the Plex watch sync")?;
+    tag_backfiller(infrastructure)
+        .request_backfill(infrastructure.clock.now())
+        .context("failed to request the tag backfill")?;
     Ok(())
 }
 
@@ -665,6 +669,7 @@ fn api_services(
             categorization_resetter(infrastructure),
             infrastructure.anthropic_available,
             plex_label_syncer,
+            tag_backfiller(infrastructure),
         ),
         llm_server_searcher: LlmServerSearcher::new(
             infrastructure.llm_server_repository.clone(),
@@ -877,6 +882,8 @@ fn home_signals_reader(infrastructure: &InfrastructureContainer) -> HomeSignalsR
         infrastructure.discarded_video_repository.clone(),
         infrastructure.home_impression_repository.clone(),
         infrastructure.home_visit_repository.clone(),
+        infrastructure.video_tags_repository.clone(),
+        infrastructure.preferences_repository.clone(),
         infrastructure.clock.clone(),
     )
 }
@@ -910,6 +917,8 @@ fn task_handlers(
         quality_upgrader(infrastructure),
         video_summarizer(infrastructure),
         video_categorizer(infrastructure),
+        video_tagger(infrastructure),
+        tag_backfiller(infrastructure),
         video_reconciler(infrastructure),
         infrastructure.video_repository.clone(),
         VideoFileDeleter::new(
@@ -1110,6 +1119,33 @@ fn video_summarizer(infrastructure: &InfrastructureContainer) -> Arc<VideoSummar
         infrastructure.event_publisher.clone(),
         infrastructure.clock.clone(),
     ))
+}
+
+fn video_tagger(infrastructure: &InfrastructureContainer) -> Arc<VideoTagger> {
+    Arc::new(VideoTagger::new(
+        infrastructure.video_repository.clone(),
+        video_owner_finder(infrastructure),
+        infrastructure.preferences_repository.clone(),
+        infrastructure.video_metadata_repository.clone(),
+        infrastructure.video_summary_repository.clone(),
+        infrastructure.video_tags_repository.clone(),
+        infrastructure.llm_server_repository.clone(),
+        infrastructure.clock.clone(),
+    ))
+}
+
+fn tag_backfiller(infrastructure: &InfrastructureContainer) -> TagBackfiller {
+    TagBackfiller::new(
+        infrastructure.preferences_repository.clone(),
+        infrastructure.channel_repository.clone(),
+        infrastructure.channel_video_repository.clone(),
+        infrastructure.playlist_repository.clone(),
+        infrastructure.playlist_video_repository.clone(),
+        infrastructure.video_repository.clone(),
+        infrastructure.video_metadata_repository.clone(),
+        infrastructure.task_repository.clone(),
+        infrastructure.clock.clone(),
+    )
 }
 
 fn video_categorizer(infrastructure: &InfrastructureContainer) -> Arc<VideoCategorizer> {
@@ -1595,6 +1631,7 @@ mod tests {
         assert_eq!(
             handlers.keys().map(String::as_str).collect::<BTreeSet<_>>(),
             BTreeSet::from([
+                "backfill_tags",
                 "categorize_video",
                 "delete_channel_files",
                 "delete_playlist_files",
@@ -1607,6 +1644,7 @@ mod tests {
                 "reconcile_playlist",
                 "summarize_video",
                 "sync_video",
+                "tag_video",
                 "update_ytdlp",
                 "upgrade_quality",
             ])

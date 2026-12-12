@@ -135,6 +135,22 @@ async fn it_should_record_an_impression() {
 }
 
 #[tokio::test]
+async fn it_should_record_an_impression_in_a_mood_row() {
+    let db = TestDatabase::new();
+    let impressions = SqliteHomeImpressionRepository::new(db.database());
+    seed_visit(&SqliteHomeVisitRepository::new(db.database()), now(), now());
+    seed_video(&db, "v1", "v1");
+
+    let response = record(recorder(&db), 1, request("rec-v1", "listen", 0)).await;
+
+    assert_eq!(response, Ok(StatusCode::NO_CONTENT));
+    assert_eq!(
+        impressions.list_seen_since(days_ago(1)).unwrap(),
+        vec![seen(1, "v1", "rec-v1", HomeRow::Listen, 0)]
+    );
+}
+
+#[tokio::test]
 async fn it_should_keep_the_first_impression_of_a_youtube_video_in_a_visit() {
     let db = TestDatabase::new();
     let visits = SqliteHomeVisitRepository::new(db.database());
@@ -211,7 +227,7 @@ async fn it_should_fail_to_record_an_impression_if_row_unknown() {
     assert_eq!(
         response,
         Err(ApiError::bad_request(
-            "Row must be one of new_for_you, continue_watching, category, quick_watches or latest (got \"sidebar\")"
+            "Row must be one of new_for_you, listen, focus, continue_watching, category, quick_watches or latest (got \"sidebar\")"
         ))
     );
 }

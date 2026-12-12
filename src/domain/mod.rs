@@ -23,4 +23,5 @@ pub mod video_category;
 pub mod video_metadata;
 pub mod video_play;
 pub mod video_summary;
+pub mod video_tags;
 pub mod video_transcript;

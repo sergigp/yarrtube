@@ -148,5 +148,18 @@ test('AI settings: test the Anthropic connection and save it as the provider', a
   await page.reload()
   await expect(anthropic).toBeChecked()
   await expect(model).toHaveValue('claude-haiku-5-5')
+
+  await test.step('tagging has its own effort', async () => {
+    const effort = page.getByRole('radiogroup', { name: 'Tagging effort' })
+    const enable = await page.request.patch('/api/preferences', { data: { ai_enabled: true } })
+    expect(enable.ok(), await enable.text()).toBeTruthy()
+    await page.reload()
+    await effort.getByText('Medium', { exact: true }).click()
+    await expect(effort.getByRole('radio', { name: 'Medium' })).toBeChecked()
+    const patch = page.waitForRequest((sent) => sent.method() === 'PATCH')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    expect((await patch).postDataJSON()).toEqual({ anthropic_tagging_effort: 'medium' })
+    await expect(page.getByRole('status').getByText('Saved', { exact: true })).toBeVisible()
+  })
 })
 

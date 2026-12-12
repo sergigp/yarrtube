@@ -21,6 +21,7 @@ describe('PreferencesView', () => {
     expect(switchStates(categories)).toEqual([['Categories', true]])
     expect(switchStates(home)).toEqual([
       ['New for you', true],
+      ['Just listen and Focus', true],
       ['Continue watching', true],
       ['More about…', true],
       ['Quick watches', true],
@@ -44,6 +45,18 @@ describe('PreferencesView', () => {
     expect(home).not.toHaveTextContent('Shown top to bottom')
     expect(screen.getByText('Changes save as you make them.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^About / })).not.toBeInTheDocument()
+  })
+
+  it('explains the mood rows switch', async () => {
+    mockApi({ 'GET /api/preferences': aPreferences() })
+
+    renderWithProviders(<PreferencesView />)
+
+    expect(
+      await screen.findByRole('switch', { name: 'Just listen and Focus' }),
+    ).toHaveAccessibleDescription(
+      'Videos to just listen to, and videos to focus on, picked by AI. Need AI tagging on.',
+    )
   })
 
   it('links categories to where they are also used', async () => {
@@ -207,8 +220,28 @@ describe('PreferencesView', () => {
     ).toEqual([{ home_show_new_for_you: false }])
   })
 
+  it('turns mood rows off', async () => {
+    const fetchMock = mockApi({
+      'GET /api/preferences': aPreferences(),
+      'PATCH /api/preferences': aPreferences({ home_show_moods: false }),
+    })
+    renderWithProviders(<PreferencesView />)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('switch', { name: 'Just listen and Focus' }))
+
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Just listen and Focus' })).not.toBeChecked(),
+    )
+    expect(
+      fetchMock.mock.calls
+        .filter(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')
+        .map(([, init]) => JSON.parse((init as RequestInit).body as string)),
+    ).toEqual([{ home_show_moods: false }])
+  })
+
   it('reloads cached home videos as soon as a preference is saved', async () => {
-    const emptyHome = { new_for_you: [], continue_watching: [], categories: [], quick_watches: [], latest: [] }
+    const emptyHome = { new_for_you: [], listen: [], focus: [], continue_watching: [], categories: [], quick_watches: [], latest: [] }
     const fetchMock = mockApi({
       'GET /api/preferences': aPreferences(),
       'PATCH /api/preferences': aPreferences({ home_show_quick_watches: false }),

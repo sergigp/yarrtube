@@ -225,11 +225,15 @@ actually loaded rather than the placeholder a broken one is swapped for.
 - **Version** (`tests/version.spec.js`): the header shows the running version.
 - **Preferences** (`tests/preferences.spec.js`): turning categories off hides
   them everywhere and back on shows them again; each home switch takes its
-  section off home; the theme toggle is saved on the daemon, not just in the
-  browser.
+  section off home; the mood rows switch is saved; the theme toggle is saved
+  on the daemon, not just in the browser.
 - **AI settings** (`tests/aiSettings.spec.js`): point at the Ollama stub, pick
   a model and save, then reset the prompt; a broken prompt is refused with the
-  reason; test the Anthropic stub's connection and save it as the provider.
+  reason; test the Anthropic stub's connection, save it as the provider and set
+  its tagging effort.
+- **Home moods** (`tests/homeMoods.spec.js`): turning AI on tags a channel's
+  videos (the Ollama stub), which list under "Just listen" instead of
+  "Quick watches".
 - **Video categories** (`tests/videoCategories.spec.js`): edit and clear a
   video's categories by hand, clear a channel's AI categories, and the AI (the
   Ollama stub) fits a video into a category, whose re-evaluation clears its

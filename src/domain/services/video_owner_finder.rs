@@ -64,6 +64,7 @@ impl VideoOwnerFinder {
                 summaries_enabled: channel.summaries_enabled,
                 categorization_enabled: channel.categorization_enabled,
                 source_name: channel.name,
+                shown_on_home: true,
             }))
     }
 
@@ -81,6 +82,7 @@ impl VideoOwnerFinder {
                 summaries_enabled: playlist.summaries_enabled,
                 categorization_enabled: playlist.categorization_enabled,
                 source_name: playlist.name.as_str().to_string(),
+                shown_on_home: !playlist.exclude_from_home,
             }))
     }
 

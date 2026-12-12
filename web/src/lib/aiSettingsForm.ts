@@ -23,6 +23,11 @@ export interface AiSettingsForm {
   anthropic_summaries_effort: Effort
   anthropic_categorization_model: string
   anthropic_categorization_effort: Effort
+  tagging_enabled: boolean
+  tagging_model: string
+  tagging_context_length: string
+  anthropic_tagging_model: string
+  anthropic_tagging_effort: Effort
 }
 
 /** The form showing `preferences`. */
@@ -48,6 +53,11 @@ export function formFrom(preferences: Preferences): AiSettingsForm {
     anthropic_summaries_effort: preferences.anthropic_summaries_effort,
     anthropic_categorization_model: preferences.anthropic_categorization_model,
     anthropic_categorization_effort: preferences.anthropic_categorization_effort,
+    tagging_enabled: preferences.tagging_enabled,
+    tagging_model: preferences.tagging_model,
+    tagging_context_length: String(preferences.tagging_context_length),
+    anthropic_tagging_model: preferences.anthropic_tagging_model,
+    anthropic_tagging_effort: preferences.anthropic_tagging_effort,
   }
 }
 
@@ -91,6 +101,11 @@ export function changedFields(
     anthropic_summaries_effort: form.anthropic_summaries_effort,
     anthropic_categorization_model: form.anthropic_categorization_model,
     anthropic_categorization_effort: form.anthropic_categorization_effort,
+    tagging_enabled: form.tagging_enabled,
+    tagging_model: form.tagging_model,
+    tagging_context_length: toNumber(form.tagging_context_length),
+    anthropic_tagging_model: form.anthropic_tagging_model,
+    anthropic_tagging_effort: form.anthropic_tagging_effort,
   }
   const before: PreferencesPatch = { ...saved, ollama_url: saved.ollama_url ?? '' }
   const changed: PreferencesPatch = Object.fromEntries(
@@ -127,6 +142,7 @@ export function hasInvalidNumber(patch: PreferencesPatch): boolean {
     patch.summaries_temperature,
     patch.categorization_context_length,
     patch.categorization_temperature,
+    patch.tagging_context_length,
   ].some((value) => Number.isNaN(value))
 }
 

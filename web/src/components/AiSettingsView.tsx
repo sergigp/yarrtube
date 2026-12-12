@@ -42,7 +42,7 @@ import { useSavedFlash } from '@/hooks/useSavedFlash'
 import { cn } from '@/lib/utils'
 import { VIEW_WIDTH } from '@/lib/viewWidth'
 
-/** The AI page: the provider AI runs on, and how videos are summarized and categorized. */
+/** The AI page: the provider AI runs on, and how videos are summarized, categorized and tagged. */
 export function AiSettingsView() {
   const { data: preferences, error } = usePreferences()
 
@@ -66,7 +66,8 @@ const AI_GUIDE_URL = 'https://github.com/sergigp/yarrtube/blob/main/doc/AI.md'
 
 const AI_DESCRIPTION = (
   <>
-    Summaries and automatic categorization, run on a local Ollama server or on Anthropic.{' '}
+    Summaries, automatic categorization and mood tagging, run on a local Ollama server or on
+    Anthropic.{' '}
     <a
       href={AI_GUIDE_URL}
       target="_blank"
@@ -92,6 +93,7 @@ function AiSettings({ saved }: { saved: Preferences }) {
   const categorizationModelKey = onAnthropic
     ? 'anthropic_categorization_model'
     : 'categorization_model'
+  const taggingModelKey = onAnthropic ? 'anthropic_tagging_model' : 'tagging_model'
   // Always shown, so turning summaries on doesn't reshape the page.
   const modelDisabled = aiOff || !form.summaries_enabled
   // Context length, temperature, thinking and the prompt: their defaults come
@@ -492,6 +494,51 @@ function AiSettings({ saved }: { saved: Preferences }) {
           )}
         </SettingsCard>
       )}
+      <SettingsCard
+        title="Tagging"
+        description="Tag new videos by mood and topic for the home's Just listen and Focus rows. One small call per video."
+        action={
+          <Switch
+            aria-label="Tagging"
+            checked={form.tagging_enabled}
+            disabled={aiOff}
+            onCheckedChange={(value) => set('tagging_enabled', value)}
+          />
+        }
+      >
+        <ModelField
+          id="tagging-model"
+          name="Tagging model"
+          models={models}
+          missing={missingModel}
+          value={form[taggingModelKey]}
+          disabled={aiOff || !form.tagging_enabled}
+          onChange={(value) => set(taggingModelKey, value)}
+        />
+        {form.tagging_enabled &&
+          (onAnthropic ? (
+            <EffortField
+              name="Tagging effort"
+              value={form.anthropic_tagging_effort}
+              disabled={aiOff}
+              onChange={(value) => set('anthropic_tagging_effort', value)}
+            />
+          ) : (
+            <Field id="tagging-context-length" label="Context length">
+              <Input
+                id="tagging-context-length"
+                aria-label="Tagging context length"
+                type="number"
+                min={1024}
+                max={131072}
+                step={1024}
+                value={form.tagging_context_length}
+                disabled={aiOff}
+                onChange={(event) => set('tagging_context_length', event.target.value)}
+              />
+            </Field>
+          ))}
+      </SettingsCard>
       <SaveBar
         changes={changedSettingNames(patch)}
         error={saveError}

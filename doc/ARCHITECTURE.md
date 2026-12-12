@@ -89,7 +89,7 @@ their own events and reconciler.
    that decides what a video needs next. It looks at the video's stored
    state and schedules a task for each step still missing: thumbnail and
    download first, then subtitles, chapters and a quality upgrade once
-   downloaded, then summary and categorization. A step already queued, or
+   downloaded, then summary, categorization and tagging. A step already queued, or
    waiting for its next retry, is skipped. It also repairs what it finds
    broken (a missing file, missing metadata).
 4. **Each step.** The task runs, stores its result and publishes an event
@@ -158,7 +158,8 @@ own concurrency cap, so a slow kind of work never starves the others:
 | `VideoSync` | `SyncVideo` | 1 |
 | `Plex` | `SyncPlexWatchState`, `SyncPlexLabels` | 1 |
 | `Summaries` | `SummarizeVideo`, `CategorizeVideo` | 1 |
-| `Light` | `ReconcileChannel`, `ReconcilePlaylist`, file deletes | 1 |
+| `Tagging` | `TagVideo` | 1 |
+| `Light` | `ReconcileChannel`, `ReconcilePlaylist`, `BackfillTags`, file deletes | 1 |
 | `Exclusive` | `UpdateYtdlp` | alone, with nothing else running |
 
 Two tasks about the same video never run at the same time either, whatever
@@ -172,8 +173,8 @@ Every external system sits behind a port (a trait) with a real adapter and a
 - **YouTube**: `yt-dlp` for listings, downloads, thumbnails and captions,
   and the YouTube Data API for playlist and channel lookups. `yt-dlp`
   updates itself hourly, running alone in the `Exclusive` lane.
-- **LLM** ([AI features](AI.md)): summaries and categorization go through
-  one port, `LlmServerRepository`, with an Ollama adapter and an Anthropic
+- **LLM** ([AI features](AI.md)): summaries, categorization and tagging go
+  through one port, `LlmServerRepository`, with an Ollama adapter and an Anthropic
   one; a router picks the adapter from the saved provider. An unreachable
   provider makes the step wait without spending a retry attempt.
 - **Plex** ([Plex](PLEX.md), [Categories](CATEGORIES.md)): reached only

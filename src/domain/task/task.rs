@@ -60,6 +60,10 @@ pub enum Task {
     CategorizeVideo {
         video_id: String,
     },
+    TagVideo {
+        video_id: String,
+    },
+    BackfillTags,
     /// A stored task this version can't decode: an unknown `task_type`, or a
     /// payload that doesn't match its type. Kept verbatim so it is stored
     /// back unchanged; the executor fails every attempt at it, so it is
@@ -92,6 +96,8 @@ impl Task {
             Self::SummarizeVideo { .. } => "summarize_video",
             Self::CategorizeVideo { .. } => "categorize_video",
             Self::UpgradeQuality { .. } => "upgrade_quality",
+            Self::TagVideo { .. } => "tag_video",
+            Self::BackfillTags => "backfill_tags",
             Self::Unreadable { task_type, .. } => task_type,
         }
     }
@@ -106,12 +112,14 @@ impl Task {
             Self::SyncVideo { .. } => TaskLane::VideoSync,
             Self::SyncPlexLabels | Self::SyncPlexWatchState => TaskLane::Plex,
             Self::SummarizeVideo { .. } | Self::CategorizeVideo { .. } => TaskLane::Summaries,
+            Self::TagVideo { .. } => TaskLane::Tagging,
             Self::UpdateYtdlp => TaskLane::Exclusive,
             Self::ReconcilePlaylist { .. }
             | Self::ReconcileChannel { .. }
             | Self::DeleteVideoFile { .. }
             | Self::DeletePlaylistFiles { .. }
             | Self::DeleteChannelFiles { .. }
+            | Self::BackfillTags
             | Self::Unreadable { .. } => TaskLane::Light,
         }
     }
@@ -135,7 +143,8 @@ impl Task {
             | Self::FetchChapters { video_id }
             | Self::SummarizeVideo { video_id }
             | Self::CategorizeVideo { video_id }
-            | Self::UpgradeQuality { video_id } => Some(video_id),
+            | Self::UpgradeQuality { video_id }
+            | Self::TagVideo { video_id } => Some(video_id),
             _ => None,
         }
     }
@@ -232,6 +241,8 @@ mod tests {
                 TaskLane::Download,
                 TaskLane::Summaries,
                 TaskLane::Summaries,
+                TaskLane::Tagging,
+                TaskLane::Light,
                 TaskLane::Light,
             ]
         );
@@ -260,7 +271,9 @@ mod tests {
                 video_key.clone(),
                 video_key.clone(),
                 video_key.clone(),
+                video_key.clone(),
                 video_key,
+                None,
                 None,
             ]
         );
@@ -299,7 +312,7 @@ mod tests {
             output_dirs,
             vec![
                 None, None, None, music, None, None, None, None, None, None, None, None, None,
-                None, None, None, None,
+                None, None, None, None, None, None,
             ]
         );
     }
@@ -315,7 +328,7 @@ mod tests {
             video_ids,
             vec![
                 None, None, rec1, None, None, None, None, rec1, rec1, rec1, None, None, None, rec1,
-                None, None, None,
+                None, None, None, None, None,
             ]
         );
     }
@@ -331,7 +344,7 @@ mod tests {
             deleted_paths,
             vec![
                 None, None, None, None, chill, chill, None, None, None, None, None, None, None,
-                None, None, None, None,
+                None, None, None, None, None, None,
             ]
         );
     }
@@ -397,6 +410,10 @@ mod tests {
             Task::CategorizeVideo {
                 video_id: "rec1".to_string(),
             },
+            Task::TagVideo {
+                video_id: "rec1".to_string(),
+            },
+            Task::BackfillTags,
             Task::Unreadable {
                 task_type: "download_video".to_string(),
                 payload: "{}".to_string(),

@@ -9,6 +9,8 @@ pub enum HomeRow {
     Category(CategoryId),
     QuickWatches,
     Latest,
+    Listen,
+    Focus,
 }
 
 impl HomeRow {
@@ -22,8 +24,10 @@ impl HomeRow {
             }),
             "quick_watches" => Ok(Self::QuickWatches),
             "latest" => Ok(Self::Latest),
+            "listen" => Ok(Self::Listen),
+            "focus" => Ok(Self::Focus),
             other => Err(ValidationError(format!(
-                "Row must be one of new_for_you, continue_watching, category, quick_watches or latest (got \"{other}\")"
+                "Row must be one of new_for_you, listen, focus, continue_watching, category, quick_watches or latest (got \"{other}\")"
             ))),
         }
     }
@@ -35,13 +39,20 @@ impl HomeRow {
             Self::Category(_) => "category",
             Self::QuickWatches => "quick_watches",
             Self::Latest => "latest",
+            Self::Listen => "listen",
+            Self::Focus => "focus",
         }
     }
 
     pub fn category_id(&self) -> Option<&CategoryId> {
         match self {
             Self::Category(id) => Some(id),
-            Self::NewForYou | Self::ContinueWatching | Self::QuickWatches | Self::Latest => None,
+            Self::NewForYou
+            | Self::ContinueWatching
+            | Self::QuickWatches
+            | Self::Latest
+            | Self::Listen
+            | Self::Focus => None,
         }
     }
 }
@@ -57,7 +68,9 @@ mod tests {
                 "new_for_you",
                 "continue_watching",
                 "quick_watches",
-                "latest"
+                "latest",
+                "listen",
+                "focus"
             ]
             .map(|row| HomeRow::new(row, None)),
             [
@@ -65,6 +78,8 @@ mod tests {
                 Ok(HomeRow::ContinueWatching),
                 Ok(HomeRow::QuickWatches),
                 Ok(HomeRow::Latest),
+                Ok(HomeRow::Listen),
+                Ok(HomeRow::Focus),
             ]
         );
     }
@@ -94,7 +109,7 @@ mod tests {
         assert_eq!(
             HomeRow::new("sidebar", None),
             Err(ValidationError(
-                "Row must be one of new_for_you, continue_watching, category, quick_watches or latest (got \"sidebar\")".into()
+                "Row must be one of new_for_you, listen, focus, continue_watching, category, quick_watches or latest (got \"sidebar\")".into()
             ))
         );
     }

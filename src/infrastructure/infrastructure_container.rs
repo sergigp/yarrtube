@@ -78,6 +78,9 @@ use crate::infrastructure::repositories::sqlite_video_repository::{
 use crate::infrastructure::repositories::sqlite_video_summary_repository::{
     SqliteVideoSummaryRepository, VideoSummaryRepository,
 };
+use crate::infrastructure::repositories::sqlite_video_tags_repository::{
+    SqliteVideoTagsRepository, VideoTagsRepository,
+};
 use crate::infrastructure::repositories::sqlite_video_transcript_repository::{
     SqliteVideoTranscriptRepository, VideoTranscriptRepository,
 };
@@ -153,6 +156,7 @@ pub struct InfrastructureContainer {
     pub video_metadata_repository: Arc<dyn VideoMetadataRepository>,
     pub video_transcript_repository: Arc<dyn VideoTranscriptRepository>,
     pub video_summary_repository: Arc<dyn VideoSummaryRepository>,
+    pub video_tags_repository: Arc<dyn VideoTagsRepository>,
     pub discarded_video_repository: Arc<dyn DiscardedVideoRepository>,
     pub episode_labels_repository: Arc<dyn EpisodeLabelsRepository>,
     pub home_visit_repository: Arc<dyn HomeVisitRepository>,
@@ -222,6 +226,7 @@ impl InfrastructureContainer {
             video_metadata_repository: Arc::new(SqliteVideoMetadataRepository::new(db.clone())),
             video_transcript_repository: Arc::new(SqliteVideoTranscriptRepository::new(db.clone())),
             video_summary_repository: Arc::new(SqliteVideoSummaryRepository::new(db.clone())),
+            video_tags_repository: Arc::new(SqliteVideoTagsRepository::new(db.clone())),
             discarded_video_repository: Arc::new(SqliteDiscardedVideoRepository::new(db.clone())),
             episode_labels_repository: Arc::new(SqliteEpisodeLabelsRepository::new(db.clone())),
             home_visit_repository: Arc::new(SqliteHomeVisitRepository::new(db.clone())),
