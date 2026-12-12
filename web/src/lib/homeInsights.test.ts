@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { countsText, metricsRowName, weekLabel, weekRate } from './homeInsights'
+import {
+  countsText,
+  formatDelay,
+  ignoredText,
+  metricsRowName,
+  notEnoughDataText,
+  weekLabel,
+  weekRate,
+  windowVisits,
+} from './homeInsights'
 import { aMetricsWeek } from '@/test/helpers'
 
 describe('weekRate', () => {
@@ -70,6 +79,44 @@ describe('metricsRowName', () => {
       'Categories',
       'Quick watches',
       'Latest videos',
+    ])
+  })
+})
+
+describe('notEnoughDataText', () => {
+  it('counts the visits of the window, singular for one', () => {
+    const weeks = [aMetricsWeek(0, { visits: 2 }), aMetricsWeek(1, { visits: 1 })]
+
+    expect(notEnoughDataText(windowVisits(weeks), 8)).toBe(
+      'Not enough data yet: the home had 3 visits in the last 8 weeks. Hit rates show from 5 visits.',
+    )
+    expect(notEnoughDataText(1, 8)).toBe(
+      'Not enough data yet: the home had 1 visit in the last 8 weeks. Hit rates show from 5 visits.',
+    )
+  })
+})
+
+describe('ignoredText', () => {
+  it('gives the ignored share rounded', () => {
+    expect(ignoredText({ seen: 9, ignored: 2 })).toBe('2 of 9 cards ignored (22%)')
+    expect(ignoredText({ seen: 1, ignored: 1 })).toBe('1 of 1 card ignored (100%)')
+  })
+
+  it('says when no card was seen', () => {
+    expect(ignoredText({ seen: 0, ignored: 0 })).toBe(
+      'No card was seen in New for you in these weeks.',
+    )
+  })
+})
+
+describe('formatDelay', () => {
+  it('writes minutes, hours or days', () => {
+    expect([45, 1200, 1439, 2880, 3120].map(formatDelay)).toEqual([
+      '45 min',
+      '20 h',
+      '1 d',
+      '2 d',
+      '2 d 4 h',
     ])
   })
 })

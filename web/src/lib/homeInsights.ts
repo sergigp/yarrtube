@@ -51,23 +51,29 @@ export function weekLabel(week: MetricsWeek, rate: WeekRate): string {
 }
 
 export function windowVisits(weeks: MetricsWeek[]): number {
-  return 0
+  return weeks.reduce((total, week) => total + week.visits, 0)
 }
 
 export function notEnoughDataText(visits: number, weeks: number): string {
-  return ''
+  return `Not enough data yet: the home had ${plural(visits, 'visit')} in the last ${weeks} weeks. Hit rates show from ${MIN_VISITS} visits.`
 }
 
 export function metricsRowName(row: HomeRow): string {
   return ROW_NAMES[row]
 }
 
-export function ignoredText(topRow: HomeMetrics['top_row']): string {
-  return ''
+export function ignoredText({ seen, ignored }: HomeMetrics['top_row']): string {
+  if (seen === 0) return 'No card was seen in New for you in these weeks.'
+  return `${ignored} of ${plural(seen, 'card')} ignored (${Math.round((ignored / seen) * 100)}%)`
 }
 
 export function formatDelay(minutes: number): string {
-  return ''
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours} h`
+  const rest = hours % 24
+  const days = `${Math.floor(hours / 24)} d`
+  return rest === 0 ? days : `${days} ${rest} h`
 }
 
 function plural(count: number, noun: string): string {

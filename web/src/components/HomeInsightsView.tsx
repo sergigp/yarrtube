@@ -1,9 +1,16 @@
 import { PageHeader } from '@/components/PageHeader'
+import { Busy } from '@/components/VideoSkeletons'
+import { Skeleton } from '@/components/ui/skeleton'
 import { SettingsCard } from '@/components/SettingsCard'
 import { useHomeMetrics } from '@/api/queries'
 import type { HomeMetrics, MetricsWeek } from '@/api/types'
 import {
+  MIN_VISITS,
   countsText,
+  formatDelay,
+  ignoredText,
+  notEnoughDataText,
+  windowVisits,
   metricsRowName,
   rateText,
   weekLabel,
@@ -15,7 +22,7 @@ import { VIEW_WIDTH } from '@/lib/viewWidth'
 
 /** The "Home insights" section of the Settings page. */
 export function HomeInsightsView() {
-  const { data: metrics } = useHomeMetrics()
+  const { data: metrics, error } = useHomeMetrics()
 
   return (
     <div className={cn(VIEW_WIDTH, 'flex flex-col gap-8')}>
@@ -24,9 +31,33 @@ export function HomeInsightsView() {
         description="How often a visit to the home leads to a real watch."
         saved={false}
       />
-      {metrics && <Measures metrics={metrics} />}
+      {error && (
+        <p className="text-sm text-destructive">Failed to load home insights: {error.message}</p>
+      )}
+      {!error && !metrics && (
+        <Busy>
+          <div className="flex flex-col gap-6">
+            <Skeleton className="h-32 w-full" />
+            <Skeleton className="h-52 w-full" />
+          </div>
+        </Busy>
+      )}
+      {!error && metrics && <Loaded metrics={metrics} />}
     </div>
   )
+}
+
+/** The measures, or why there are none yet. */
+function Loaded({ metrics }: { metrics: HomeMetrics }) {
+  const visits = windowVisits(metrics.weeks)
+  if (visits < MIN_VISITS) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {notEnoughDataText(visits, metrics.weeks.length)}
+      </p>
+    )
+  }
+  return <Measures metrics={metrics} />
 }
 
 function Measures({ metrics }: { metrics: HomeMetrics }) {
@@ -38,7 +69,7 @@ function Measures({ metrics }: { metrics: HomeMetrics }) {
         {lastWeek && <HitRate title="Last week" week={lastWeek} />}
       </div>
       <SettingsCard title="Trend" description="Hit rate of each of the last 8 weeks.">
-        <Trend weeks={metrics.weeks.toReversed()} />
+        <Trend weeks={[...metrics.weeks].reverse()} />
       </SettingsCard>
       <SettingsCard title="Hits per row">
         <MeasureTable
@@ -60,6 +91,30 @@ function Measures({ metrics }: { metrics: HomeMetrics }) {
             cells: [metricsRowName(clicked.row), `Card ${clicked.position + 1}`, clicked.plays],
           }))}
           empty="No play started from the home in these weeks."
+        />
+      </SettingsCard>
+      <SettingsCard
+        title="Ignored in New for you"
+        description="Cards seen in 3 or more visits and never played."
+      >
+        <p className="text-sm text-foreground">{ignoredText(metrics.top_row)}</p>
+      </SettingsCard>
+      <SettingsCard
+        title="Catch-up delay"
+        description="Median time from publication to watched, for the channels you watch most."
+      >
+        <MeasureTable
+          name="Catch-up delay"
+          columns={['Source', 'Watched', 'Delay']}
+          rows={metrics.catch_up.map((source, index) => ({
+            key: `${index}-${source.source_name}`,
+            cells: [
+              source.source_name,
+              source.watched,
+              formatDelay(source.median_delay_minutes),
+            ],
+          }))}
+          empty="No source had a video watched in these weeks."
         />
       </SettingsCard>
     </>

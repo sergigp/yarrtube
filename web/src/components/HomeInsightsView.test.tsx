@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import { HomeInsightsView } from './HomeInsightsView'
 import type { HomeMetrics } from '@/api/types'
-import { aHomeMetrics, aMetricsWeek, mockApi, renderWithProviders } from '@/test/helpers'
+import {
+  aHomeMetrics,
+  aMetricsWeek,
+  mockApi,
+  pendingForever,
+  renderWithProviders,
+} from '@/test/helpers'
 
 describe('HomeInsightsView', () => {
   it("shows this week's hit rate next to last week's", async () => {
@@ -73,6 +79,63 @@ describe('HomeInsightsView', () => {
     const table = await screen.findByRole('table', { name: 'Clicked cards' })
 
     expect(cellsOf(table)).toEqual([['New for you', 'Card 1', '3']])
+  })
+
+  it('shows the ignored share of new for you', async () => {
+    renderInsights({ weeks: weeks({ visits: 12, hits: 5 }), top_row: { seen: 9, ignored: 2 } })
+
+    expect(await screen.findByText('2 of 9 cards ignored (22%)')).toBeInTheDocument()
+  })
+
+  it('shows the catch-up delay per source', async () => {
+    renderInsights({
+      weeks: weeks({ visits: 12, hits: 5 }),
+      catch_up: [{ source_name: 'Aleix', watched: 3, median_delay_minutes: 1200 }],
+    })
+
+    const table = await screen.findByRole('table', { name: 'Catch-up delay' })
+
+    expect(cellsOf(table)).toEqual([['Aleix', '3', '20 h']])
+  })
+
+  it('says when no source was caught up', async () => {
+    renderInsights({ weeks: weeks({ visits: 12, hits: 5 }) })
+
+    expect(
+      await screen.findByText('No source had a video watched in these weeks.'),
+    ).toBeInTheDocument()
+  })
+
+  it('explains there is not enough data yet under 5 visits', async () => {
+    renderInsights({ weeks: weeks({ visits: 2, hits: 1 }, { visits: 1, hits: 0 }) })
+
+    expect(
+      await screen.findByText(
+        'Not enough data yet: the home had 3 visits in the last 8 weeks. Hit rates show from 5 visits.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Weekly hit rate' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group')).not.toBeInTheDocument()
+  })
+
+  it('shows a placeholder while loading', () => {
+    mockApi({ 'GET /api/home/metrics?weeks=8': pendingForever() })
+
+    renderWithProviders(<HomeInsightsView />)
+
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.queryByRole('group')).not.toBeInTheDocument()
+  })
+
+  it('shows the error if loading fails', async () => {
+    mockApi({ 'GET /api/home/metrics?weeks=8': { status: 500, error: 'database is locked' } })
+
+    renderWithProviders(<HomeInsightsView />)
+
+    expect(
+      await screen.findByText('Failed to load home insights: database is locked'),
+    ).toBeInTheDocument()
   })
 })
 
