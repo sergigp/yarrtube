@@ -1,7 +1,9 @@
 use super::*;
 use crate::application::http::test_support::{ai_verdict, categorization_resetter, user_verdict};
 use crate::application::http::test_support::{home_signals_reader, video_play_recorder};
-use crate::application::http::videos::dto::{StartPlayRequest, StartPlayResponse};
+use crate::application::http::videos::dto::{
+    NewForYouReasonResponse, StartPlayRequest, StartPlayResponse,
+};
 use crate::domain::category::{Category, CategoryColor, CategoryMember, CategoryName};
 use crate::domain::channel::{Channel, VideoLimit};
 use crate::domain::channel_video::ChannelVideo;
@@ -9239,6 +9241,133 @@ async fn it_should_bring_a_source_back_to_new_for_you_once_watching_resumes() {
     assert_eq!(new_for_you, ["new"]);
 }
 
+#[tokio::test]
+async fn it_should_put_the_wildcard_third_in_new_for_you() {
+    let db = TestDatabase::new();
+    followed_with_fresh(&db, 3);
+    rarely_watch(&db, "@rare");
+    publish(&db, "@rare", "wildcard", 18, Watch::No);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, ["pick1", "pick2", "wildcard", "pick3"]);
+}
+
+#[tokio::test]
+async fn it_should_list_no_wildcard_if_fewer_than_2_picks() {
+    let db = TestDatabase::new();
+    followed_with_fresh(&db, 1);
+    rarely_watch(&db, "@rare");
+    publish(&db, "@rare", "wildcard", 18, Watch::No);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, ["pick1"]);
+}
+
+#[tokio::test]
+async fn it_should_never_pick_the_wildcard_from_a_never_watched_source() {
+    let db = TestDatabase::new();
+    followed_with_fresh(&db, 2);
+    ignore_source(&db, "@never");
+    publish(&db, "@never", "never", 18, Watch::No);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, ["pick1", "pick2"]);
+}
+
+#[tokio::test]
+async fn it_should_rotate_the_wildcard_with_the_latest_visit() {
+    let db = TestDatabase::new();
+    followed_with_fresh(&db, 2);
+    rarely_watch(&db, "@rare");
+    publish(&db, "@rare", "first", 10, Watch::No);
+    publish(&db, "@rare", "second", 20, Watch::No);
+    publish(&db, "@rare", "third", 30, Watch::No);
+    let visit_repository = SqliteHomeVisitRepository::new(db.database());
+    (0..4).for_each(|_| {
+        visit_repository.insert(watched_timestamp()).unwrap();
+    });
+
+    let in_visit_4 = new_for_you_ids(&db).await;
+    visit_repository.insert(watched_timestamp()).unwrap();
+    let in_visit_5 = new_for_you_ids(&db).await;
+
+    assert_eq!(
+        (in_visit_4, in_visit_5),
+        (
+            vec!["pick1".to_string(), "pick2".into(), "second".into()],
+            vec!["pick1".to_string(), "pick2".into(), "third".into()],
+        )
+    );
+}
+
+#[tokio::test]
+async fn it_should_never_pick_a_fatigued_out_wildcard() {
+    let db = TestDatabase::new();
+    followed_with_fresh(&db, 2);
+    rarely_watch(&db, "@rare");
+    let ignored = publish(&db, "@rare", "ignored", 18, Watch::No);
+    show_in_visits(&db, &ignored, 8);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, ["pick1", "pick2"]);
+}
+
+#[tokio::test]
+async fn it_should_explain_a_pick_by_its_source_watched_share() {
+    let db = TestDatabase::new();
+    history(&db, "@followed", 4);
+    publish(&db, "@followed", "new", 18, Watch::No);
+
+    let reasons = new_for_you_reasons(&db).await;
+
+    assert_eq!(
+        reasons,
+        [NewForYouReasonResponse {
+            kind: "high_affinity".to_string(),
+            watched_share: Some(0.8),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn it_should_explain_a_pick_as_fresh_from_a_followed_source() {
+    let db = TestDatabase::new();
+    history(&db, "@followed", 2);
+    publish(&db, "@followed", "new", 18, Watch::No);
+
+    let reasons = new_for_you_reasons(&db).await;
+
+    assert_eq!(
+        reasons,
+        [NewForYouReasonResponse {
+            kind: "fresh_from_followed".to_string(),
+            watched_share: None,
+        }]
+    );
+}
+
+#[tokio::test]
+async fn it_should_explain_the_wildcard() {
+    let db = TestDatabase::new();
+    followed_with_fresh(&db, 2);
+    rarely_watch(&db, "@rare");
+    publish(&db, "@rare", "wildcard", 18, Watch::No);
+
+    let reasons = new_for_you_reasons(&db).await;
+
+    assert_eq!(
+        reasons[2],
+        NewForYouReasonResponse {
+            kind: "wildcard".to_string(),
+            watched_share: None,
+        }
+    );
+}
+
 async fn favorite(video_favoriter: VideoFavoriter, id: &str) -> Result<StatusCode, ApiError> {
     favorite_video(State(video_favoriter), Path(id.to_string())).await
 }
@@ -10612,4 +10741,23 @@ fn faded_source(db: &TestDatabase, handle: &str) {
         let ignored = format!("{handle}-ignored{i}");
         publish(db, handle, &ignored, (8 + i) * 24, Watch::No);
     });
+}
+
+/// A followed source with fresh videos `pick1`, `pick2`, … published that
+/// many hours ago.
+fn followed_with_fresh(db: &TestDatabase, count: i64) {
+    follow(db, "@followed");
+    (1..=count).for_each(|i| {
+        publish(db, "@followed", &format!("pick{i}"), i, Watch::No);
+    });
+}
+
+async fn new_for_you_reasons(db: &TestDatabase) -> Vec<NewForYouReasonResponse> {
+    home(home_video_searcher(db))
+        .await
+        .unwrap()
+        .new_for_you
+        .into_iter()
+        .map(|video| video.reason)
+        .collect()
 }
