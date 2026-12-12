@@ -1,14 +1,17 @@
 use super::*;
 use crate::application::http::test_support::{ai_verdict, categorization_resetter, user_verdict};
 use crate::application::http::test_support::{home_signals_reader, video_play_recorder};
+use crate::application::http::videos::dto::{StartPlayRequest, StartPlayResponse};
 use crate::domain::category::{Category, CategoryColor, CategoryMember, CategoryName};
 use crate::domain::channel::{Channel, VideoLimit};
 use crate::domain::channel_video::ChannelVideo;
 use crate::domain::event::{DomainEvent, ScheduledEvent};
+use crate::domain::home_visit::{HomeRow, HomeSpot, HomeVisitId, RowPosition};
 use crate::domain::playlist::{Playlist, PlaylistKind, PlaylistName, PlaylistPath};
 use crate::domain::playlist_video::PlaylistVideo;
 use crate::domain::preferences::{Preferences, SummaryModel, SummarySettings};
 use crate::domain::services::CategoryVideoCollector;
+use crate::domain::services::VideoPlayRecorder;
 use crate::domain::services::{VideoCategoryAssigner, VideoOwnerFinder};
 use crate::domain::shared::{Quality, ReconcileInterval};
 use crate::domain::task::{ScheduledTask, Task, TaskStatus};
@@ -21,6 +24,7 @@ use crate::domain::video::{
 use crate::domain::video_category::VideoCategories;
 use crate::domain::video_category::{Verdict, VideoCategoriesChanged};
 use crate::domain::video_metadata::VideoMetadata;
+use crate::domain::video_play::{PlayOrigin, VideoPlay, VideoPlayId};
 use crate::domain::video_summary::{SummaryText, VideoSummary};
 use crate::infrastructure::repositories::filesystem_video_file_repository::FakeVideoFileRepository;
 use crate::infrastructure::repositories::sqlite_category_repository::{
@@ -31,6 +35,9 @@ use crate::infrastructure::repositories::sqlite_channel_repository::{
 };
 use crate::infrastructure::repositories::sqlite_channel_video_repository::{
     ChannelVideoRepository, SqliteChannelVideoRepository,
+};
+use crate::infrastructure::repositories::sqlite_home_visit_repository::{
+    HomeVisitRepository, SqliteHomeVisitRepository,
 };
 use crate::infrastructure::repositories::sqlite_playlist_repository::{
     PlaylistRepository, SqlitePlaylistRepository,
@@ -52,6 +59,9 @@ use crate::infrastructure::repositories::sqlite_video_category_verdict_repositor
 };
 use crate::infrastructure::repositories::sqlite_video_metadata_repository::{
     SqliteVideoMetadataRepository, VideoMetadataRepository,
+};
+use crate::infrastructure::repositories::sqlite_video_play_repository::{
+    SqliteVideoPlayRepository, VideoPlayRepository,
 };
 use crate::infrastructure::repositories::sqlite_video_repository::{
     SqliteVideoRepository, VideoRepository,
@@ -8834,6 +8844,121 @@ async fn it_should_list_no_favorites() {
     assert_eq!(response, Ok(vec![]));
 }
 
+#[tokio::test]
+async fn it_should_record_a_play_from_a_channel_page() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    seed_play_video(&db);
+    let recorder = video_play_recorder(db.database(), watched_timestamp());
+
+    let response = start_play(recorder, "rec-vid1", play_request("channel")).await;
+
+    assert_eq!(
+        response,
+        Ok((StatusCode::CREATED, StartPlayResponse { id: 1 }))
+    );
+    assert_eq!(
+        plays.find(&play_id(1)).unwrap(),
+        Some(stored_play(PlayOrigin::Channel))
+    );
+}
+
+#[tokio::test]
+async fn it_should_record_a_play_from_the_home_with_its_spot() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    let visits = SqliteHomeVisitRepository::new(db.database());
+    seed_play_video(&db);
+    visits.insert(watched_timestamp()).unwrap();
+    let recorder = video_play_recorder(db.database(), watched_timestamp());
+
+    let response = start_play(recorder, "rec-vid1", home_play_request(1)).await;
+
+    assert_eq!(
+        response,
+        Ok((StatusCode::CREATED, StartPlayResponse { id: 1 }))
+    );
+    assert_eq!(
+        plays.find(&play_id(1)).unwrap(),
+        Some(stored_play(PlayOrigin::Home(HomeSpot {
+            visit_id: HomeVisitId::new(1).unwrap(),
+            row: HomeRow::NewForYou,
+            position: RowPosition::new(2).unwrap(),
+        })))
+    );
+}
+
+#[tokio::test]
+async fn it_should_fail_to_record_a_home_play_if_visit_missing() {
+    let db = TestDatabase::new();
+    let recorder = video_play_recorder(db.database(), watched_timestamp());
+    let request = StartPlayRequest {
+        visit_id: None,
+        ..home_play_request(1)
+    };
+
+    let response = start_play(recorder, "rec-vid1", request).await;
+
+    assert_eq!(
+        response,
+        Err(ApiError::bad_request(
+            "visit_id is required for a play from the home"
+        ))
+    );
+}
+
+#[tokio::test]
+async fn it_should_fail_to_record_a_play_if_origin_unknown() {
+    let db = TestDatabase::new();
+    let recorder = video_play_recorder(db.database(), watched_timestamp());
+
+    let response = start_play(recorder, "rec-vid1", play_request("plex")).await;
+
+    assert_eq!(
+        response,
+        Err(ApiError::bad_request(
+            "Origin must be one of home, channel, playlist, category, search, favorites or queue (got \"plex\")"
+        ))
+    );
+}
+
+#[tokio::test]
+async fn it_should_fail_to_record_a_play_if_video_not_found() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    let recorder = video_play_recorder(db.database(), watched_timestamp());
+
+    let response = start_play(recorder, "missing", play_request("channel")).await;
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "video missing not found"
+        ))
+    );
+    assert_eq!(plays.find(&play_id(1)).unwrap(), None);
+}
+
+#[tokio::test]
+async fn it_should_fail_to_record_a_home_play_if_visit_not_found() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    seed_play_video(&db);
+    let recorder = video_play_recorder(db.database(), watched_timestamp());
+
+    let response = start_play(recorder, "rec-vid1", home_play_request(5)).await;
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "home visit 5 not found"
+        ))
+    );
+    assert_eq!(plays.find(&play_id(1)).unwrap(), None);
+}
+
 async fn favorite(video_favoriter: VideoFavoriter, id: &str) -> Result<StatusCode, ApiError> {
     favorite_video(State(video_favoriter), Path(id.to_string())).await
 }
@@ -9925,4 +10050,61 @@ fn favorite_response(
         favorite: true,
         ..category_video_response(youtube_id, title, 100, source)
     }
+}
+
+async fn start_play(
+    video_play_recorder: VideoPlayRecorder,
+    video_id: &str,
+    request: StartPlayRequest,
+) -> Result<(StatusCode, StartPlayResponse), ApiError> {
+    start_video_play(
+        State(video_play_recorder),
+        Path(video_id.to_string()),
+        Json(request),
+    )
+    .await
+    .map(|(status, Json(response))| (status, response))
+}
+
+fn play_request(origin: &str) -> StartPlayRequest {
+    StartPlayRequest {
+        origin: Some(origin.to_string()),
+        visit_id: None,
+        row: None,
+        position: None,
+        category_id: None,
+    }
+}
+
+fn home_play_request(visit_id: i64) -> StartPlayRequest {
+    StartPlayRequest {
+        visit_id: Some(visit_id),
+        row: Some("new_for_you".to_string()),
+        position: Some(2),
+        ..play_request("home")
+    }
+}
+
+fn play_id(id: i64) -> VideoPlayId {
+    VideoPlayId::new(id).unwrap()
+}
+
+/// The first play of `seed_play_video`'s video, just started.
+fn stored_play(origin: PlayOrigin) -> VideoPlay {
+    VideoPlay {
+        id: play_id(1),
+        video_id: VideoId::new("rec-vid1").unwrap(),
+        youtube_id: YoutubeVideoId::new("vid1").unwrap(),
+        origin,
+        started_at: watched_timestamp(),
+        furthest_position: PlaybackPosition::start(),
+        became_watched: false,
+    }
+}
+
+/// Stores `rec-vid1`, a downloaded 100-second video.
+fn seed_play_video(db: &TestDatabase) {
+    SqliteVideoRepository::new(db.database())
+        .insert(&video_with_duration("vid1", Some(100)))
+        .unwrap();
 }

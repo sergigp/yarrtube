@@ -1,5 +1,7 @@
-use crate::domain::video::{PlaybackPosition, VideoId, YoutubeVideoId};
-use crate::domain::video_play::{PlayOrigin, RecordPlayError, VideoPlay, VideoPlayId};
+use crate::domain::video::{PlaybackPosition, Video, VideoId};
+use crate::domain::video_play::{
+    NewVideoPlay, PlayOrigin, RecordPlayError, VideoPlay, VideoPlayId,
+};
 use crate::infrastructure::repositories::sqlite_home_visit_repository::HomeVisitRepository;
 use crate::infrastructure::repositories::sqlite_video_play_repository::VideoPlayRepository;
 use crate::infrastructure::repositories::sqlite_video_repository::VideoRepository;
@@ -44,16 +46,16 @@ pub trait VideoPlayRecorderApi: Send + Sync {
 
 impl VideoPlayRecorderApi for VideoPlayRecorder {
     fn start(&self, video_id: &VideoId, origin: PlayOrigin) -> Result<VideoPlay, RecordPlayError> {
-        Ok(VideoPlay {
-            id: VideoPlayId::new(1).map_err(|e| RecordPlayError::Repository(e.into()))?,
-            video_id: video_id.clone(),
-            youtube_id: YoutubeVideoId::new(video_id.as_str())
-                .map_err(|e| RecordPlayError::Repository(e.into()))?,
-            origin,
-            started_at: self.clock.now(),
-            furthest_position: PlaybackPosition::start(),
-            became_watched: false,
-        })
+        let video = self.find_video(video_id)?;
+        self.ensure_visit_exists(&origin)?;
+        self.video_play_repository
+            .insert(&NewVideoPlay {
+                video_id: video.id,
+                youtube_id: video.youtube_id,
+                origin,
+                started_at: self.clock.now(),
+            })
+            .map_err(RecordPlayError::Repository)
     }
 
     fn record_progress(
@@ -63,5 +65,25 @@ impl VideoPlayRecorderApi for VideoPlayRecorder {
         _became_watched: bool,
     ) -> Result<(), RecordPlayError> {
         Ok(())
+    }
+}
+
+impl VideoPlayRecorder {
+    fn find_video(&self, video_id: &VideoId) -> Result<Video, RecordPlayError> {
+        self.video_repository
+            .find(video_id)
+            .map_err(RecordPlayError::Repository)?
+            .ok_or_else(|| RecordPlayError::VideoNotFound(video_id.clone()))
+    }
+
+    fn ensure_visit_exists(&self, origin: &PlayOrigin) -> Result<(), RecordPlayError> {
+        let Some(spot) = origin.home_spot() else {
+            return Ok(());
+        };
+        self.home_visit_repository
+            .find(&spot.visit_id)
+            .map_err(RecordPlayError::Repository)?
+            .map(drop)
+            .ok_or(RecordPlayError::VisitNotFound(spot.visit_id))
     }
 }
