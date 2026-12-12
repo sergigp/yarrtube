@@ -66,10 +66,7 @@ impl HomeMetricsReaderApi for HomeMetricsReader {
             weeks: WeeklyHits::of(&visits, &plays, &weeks, now),
             rows: RowHits::of(&impressions, &plays),
             positions: ClickedPosition::of(&plays),
-            top_row: TopRowNeglect {
-                seen: 0,
-                ignored: 0,
-            },
+            top_row: TopRowNeglect::of(&impressions, &plays),
             catch_up: Vec::new(),
         })
     }

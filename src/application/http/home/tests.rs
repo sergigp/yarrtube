@@ -536,6 +536,57 @@ async fn it_should_count_home_plays_per_row_and_position() {
     );
 }
 
+#[tokio::test]
+async fn it_should_count_new_for_you_cards_seen_in_3_visits_and_never_played() {
+    let db = TestDatabase::new();
+    (0..3).for_each(|_| {
+        let visit = seed_recent_visit(&db);
+        seed_impression(&db, visit, "v1", HomeRow::NewForYou);
+    });
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.top_row, top_row(1, 1));
+}
+
+#[tokio::test]
+async fn it_should_not_count_a_card_played_after_it_was_seen() {
+    let db = TestDatabase::new();
+    (0..3).for_each(|_| {
+        let visit = seed_recent_visit(&db);
+        seed_impression(&db, visit, "v1", HomeRow::NewForYou);
+        seed_impression(&db, visit, "v2", HomeRow::NewForYou);
+    });
+    let play = NewVideoPlay {
+        origin: PlayOrigin::Channel,
+        ..home_play(
+            HomeVisitId::new(1).unwrap(),
+            HomeRow::NewForYou,
+            0,
+            "v2",
+            minutes_ago(30),
+        )
+    };
+    seed_play(&db, play, None);
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.top_row, top_row(2, 1));
+}
+
+#[tokio::test]
+async fn it_should_not_count_a_card_seen_in_2_visits() {
+    let db = TestDatabase::new();
+    (0..2).for_each(|_| {
+        let visit = seed_recent_visit(&db);
+        seed_impression(&db, visit, "v1", HomeRow::NewForYou);
+    });
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.top_row, top_row(1, 0));
+}
+
 async fn record(
     recorder: HomeVisitRecorder,
     visit_id: i64,
@@ -864,4 +915,8 @@ fn clicked(row: &'static str, position: u32, plays: u32) -> ClickedPositionRespo
         position,
         plays,
     }
+}
+
+fn top_row(seen: u32, ignored: u32) -> TopRowResponse {
+    TopRowResponse { seen, ignored }
 }
