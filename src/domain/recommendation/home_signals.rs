@@ -16,17 +16,23 @@ pub struct HomeSignals {
 }
 
 impl HomeSignals {
-    pub fn affinity_of(&self, _source: &VideoSource) -> SourceAffinity {
-        SourceAffinity::unknown()
+    pub fn affinity_of(&self, source: &VideoSource) -> SourceAffinity {
+        self.affinities
+            .get(&source.show_key())
+            .copied()
+            .unwrap_or_else(SourceAffinity::unknown)
     }
 
-    pub fn fatigue_of(&self, _youtube_id: &YoutubeVideoId) -> VideoFatigue {
-        VideoFatigue::none()
+    pub fn fatigue_of(&self, youtube_id: &YoutubeVideoId) -> VideoFatigue {
+        self.fatigue
+            .get(youtube_id)
+            .copied()
+            .unwrap_or_else(VideoFatigue::none)
     }
 
     /// Fatigued out or abandoned: out of every ranked row and Continue
     /// watching.
-    pub fn is_held_back(&self, _video: &Video, _now: DateTime<Utc>) -> bool {
-        false
+    pub fn is_held_back(&self, video: &Video, now: DateTime<Utc>) -> bool {
+        self.fatigue_of(&video.youtube_id).is_fatigued_out() || video.is_abandoned(now)
     }
 }

@@ -2,12 +2,14 @@ use crate::domain::category::{Category, CategoryId};
 use crate::domain::channel::ChannelHandle;
 use crate::domain::playlist::PlaylistId;
 use crate::domain::preferences::Preferences;
+use crate::domain::recommendation::{NewForYouReason, new_for_you};
 use crate::domain::services::{
-    CategoryVideoCollector, CategoryVideoCollectorApi, HomeSignalsReader,
+    CategoryVideoCollector, CategoryVideoCollectorApi, HomeSignalsReader, HomeSignalsReaderApi,
 };
 use crate::domain::video::{
     CategoryVideoView, HomeCategorySection, HomeLimits, HomeVideoView, HomeVideos, ListVideosError,
-    SourcedVideo, Video, VideoSearchText, VideoSource, VideoView, YoutubeVideoId,
+    NewForYouVideoView, SourcedVideo, Video, VideoSearchText, VideoSource, VideoView,
+    YoutubeVideoId,
 };
 use crate::infrastructure::repositories::sqlite_category_repository::CategoryRepository;
 use crate::infrastructure::repositories::sqlite_channel_repository::ChannelRepository;
@@ -178,9 +180,20 @@ impl VideoSearcherApi for VideoSearcher {
     fn list_home(&self, limits: HomeLimits) -> Result<HomeVideos, ListVideosError> {
         let limits = limits.following(&self.find_preferences()?);
         let videos = self.downloaded_across_sources()?;
+        let signals = self
+            .home_signals_reader
+            .read(&videos)
+            .map_err(ListVideosError::Repository)?;
+        let now = self.clock.now();
+        let (picked, reasons): (Vec<SourcedVideo>, Vec<NewForYouReason>) =
+            new_for_you(&videos, &signals, now, limits.new_for_you)
+                .into_iter()
+                .map(|pick| (pick.video, pick.reason))
+                .unzip();
+        let not_new_for_you = Self::not_shown_in(&videos, &picked);
         let continue_watching =
-            Self::continue_watching_in(&videos, self.clock.now(), limits.continue_watching);
-        let not_continue_watching = Self::not_shown_in(&videos, &continue_watching);
+            Self::continue_watching_in(&not_new_for_you, now, limits.continue_watching);
+        let not_continue_watching = Self::not_shown_in(&not_new_for_you, &continue_watching);
         let categories = self.list_categories()?;
         let by_video = self
             .category_ids_by_video(&categories)
@@ -194,7 +207,11 @@ impl VideoSearcherApi for VideoSearcher {
             limits.latest,
         );
         Ok(HomeVideos {
-            new_for_you: Vec::new(),
+            new_for_you: Self::with_categories(self.views(picked)?, &by_video)
+                .into_iter()
+                .zip(reasons)
+                .map(|(video, reason)| NewForYouVideoView { video, reason })
+                .collect(),
             continue_watching: Self::with_categories(self.views(continue_watching)?, &by_video),
             categories: self.category_section_views(category_sections, &by_video)?,
             quick_watches: Self::with_categories(self.views(quick_watches)?, &by_video),

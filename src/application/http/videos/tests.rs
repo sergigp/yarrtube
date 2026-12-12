@@ -6,7 +6,7 @@ use crate::domain::category::{Category, CategoryColor, CategoryMember, CategoryN
 use crate::domain::channel::{Channel, VideoLimit};
 use crate::domain::channel_video::ChannelVideo;
 use crate::domain::event::{DomainEvent, ScheduledEvent};
-use crate::domain::home_visit::{HomeRow, HomeSpot, HomeVisitId, RowPosition};
+use crate::domain::home_visit::{HomeImpression, HomeRow, HomeSpot, HomeVisitId, RowPosition};
 use crate::domain::playlist::{Playlist, PlaylistKind, PlaylistName, PlaylistPath};
 use crate::domain::playlist_video::PlaylistVideo;
 use crate::domain::preferences::{Preferences, SummaryModel, SummarySettings};
@@ -35,6 +35,9 @@ use crate::infrastructure::repositories::sqlite_channel_repository::{
 };
 use crate::infrastructure::repositories::sqlite_channel_video_repository::{
     ChannelVideoRepository, SqliteChannelVideoRepository,
+};
+use crate::infrastructure::repositories::sqlite_home_impression_repository::{
+    HomeImpressionRepository, SqliteHomeImpressionRepository,
 };
 use crate::infrastructure::repositories::sqlite_home_visit_repository::{
     HomeVisitRepository, SqliteHomeVisitRepository,
@@ -9096,6 +9099,88 @@ async fn it_should_forget_how_a_video_became_watched_if_rewatched() {
     assert_eq!(watched_via(&db), None);
 }
 
+#[tokio::test]
+async fn it_should_list_a_fresh_video_of_a_followed_source_first_in_new_for_you() {
+    let db = TestDatabase::new();
+    follow(&db, "@other");
+    follow(&db, "@aleix");
+    publish(&db, "@other", "other-2d", 48, Watch::No);
+    publish(&db, "@other", "other-3d", 72, Watch::No);
+    publish(&db, "@aleix", "aleix-18h", 18, Watch::No);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, ["aleix-18h", "other-2d", "other-3d"]);
+}
+
+#[tokio::test]
+async fn it_should_leave_sources_not_followed_out_of_new_for_you() {
+    let db = TestDatabase::new();
+    ignore_source(&db, "@ignored");
+    publish(&db, "@ignored", "ignored-new", 18, Watch::No);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn it_should_leave_videos_older_than_7_days_out_of_new_for_you() {
+    let db = TestDatabase::new();
+    follow(&db, "@followed");
+    publish(&db, "@followed", "six-days", 6 * 24, Watch::No);
+    publish(&db, "@followed", "eight-days", 8 * 24, Watch::No);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, ["six-days"]);
+}
+
+#[tokio::test]
+async fn it_should_leave_started_videos_out_of_new_for_you() {
+    let db = TestDatabase::new();
+    follow(&db, "@followed");
+    publish(&db, "@followed", "untouched", 18, Watch::No);
+    publish(&db, "@followed", "started", 18, Watch::Started);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, ["untouched"]);
+}
+
+#[tokio::test]
+async fn it_should_leave_fatigued_out_videos_out_of_new_for_you() {
+    let db = TestDatabase::new();
+    follow(&db, "@followed");
+    publish(&db, "@followed", "fresh", 18, Watch::No);
+    let ignored = publish(&db, "@followed", "ignored", 18, Watch::No);
+    show_in_visits(&db, &ignored, 8);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(new_for_you, ["fresh"]);
+}
+
+#[tokio::test]
+async fn it_should_cap_new_for_you_at_7_picks_and_a_wildcard() {
+    let db = TestDatabase::new();
+    follow(&db, "@followed");
+    (1..=12).for_each(|i| {
+        publish(&db, "@followed", &format!("pick{i}"), i, Watch::No);
+    });
+    rarely_watch(&db, "@rare");
+    publish(&db, "@rare", "wildcard", 18, Watch::No);
+
+    let new_for_you = new_for_you_ids(&db).await;
+
+    assert_eq!(
+        new_for_you,
+        [
+            "pick1", "pick2", "wildcard", "pick3", "pick4", "pick5", "pick6", "pick7"
+        ]
+    );
+}
+
 async fn favorite(video_favoriter: VideoFavoriter, id: &str) -> Result<StatusCode, ApiError> {
     favorite_video(State(video_favoriter), Path(id.to_string())).await
 }
@@ -10302,4 +10387,140 @@ fn watched_via(db: &TestDatabase) -> Option<WatchedVia> {
         .find(&VideoId::new("rec-vid1").unwrap())
         .unwrap()
         .and_then(|video| video.watch.watched_via)
+}
+
+/// What happened to a published video before the home is listed.
+#[derive(Clone, Copy, PartialEq)]
+enum Watch {
+    No,
+    Started,
+    Played,
+}
+
+/// A video of `handle`'s published `age_hours` before the home is listed,
+/// known as `youtube_id`. `Watch::Played` watches it an hour after it was
+/// published.
+fn publish(
+    db: &TestDatabase,
+    handle: &str,
+    youtube_id: &str,
+    age_hours: i64,
+    watch: Watch,
+) -> Video {
+    let published_at = watched_timestamp() - chrono::Duration::hours(age_hours);
+    let video = downloaded_video(youtube_id, youtube_id, None, published_at.timestamp());
+    let video = match watch {
+        Watch::No => video,
+        Watch::Started => Video {
+            watch: WatchState {
+                position: PlaybackPosition::new(600).unwrap(),
+                last_played_at: Some(published_at),
+                ..WatchState::unwatched()
+            },
+            ..video
+        },
+        Watch::Played => video.mark_watched(
+            published_at + chrono::Duration::hours(1),
+            WatchedVia::Playback,
+        ),
+    };
+    save_published(db, handle, &video, published_at);
+    video
+}
+
+/// `video` tracked by `handle`, its metadata saying when it was published.
+fn save_published(db: &TestDatabase, handle: &str, video: &Video, published_at: DateTime<Utc>) {
+    let channel_repository = SqliteChannelRepository::new(db.database());
+    if channel_repository
+        .find(&ChannelHandle::new(handle).unwrap())
+        .unwrap()
+        .is_none()
+    {
+        channel_repository.insert(&channel(handle, None)).unwrap();
+    }
+    save_channel_video(
+        &SqliteVideoRepository::new(db.database()),
+        &SqliteChannelVideoRepository::new(db.database()),
+        handle,
+        video,
+        0,
+    );
+    let video_dir = tempfile::tempdir().unwrap();
+    SqliteVideoMetadataRepository::new(db.database())
+        .save(
+            &video.id,
+            &VideoMetadata {
+                published_at,
+                ..video_metadata()
+            },
+            &EpisodeNumber::from_columns(2024, 10101).unwrap(),
+            &video_dir.path().join("video.nfo"),
+        )
+        .unwrap();
+}
+
+/// Five videos of `handle`'s published 10 to 14 days ago, the first
+/// `watched` of them played to the end.
+fn history(db: &TestDatabase, handle: &str, watched: i64) {
+    (0..5).for_each(|i| {
+        let watch = if i < watched {
+            Watch::Played
+        } else {
+            Watch::No
+        };
+        publish(
+            db,
+            handle,
+            &format!("{handle}-old{i}"),
+            (10 + i) * 24,
+            watch,
+        );
+    });
+}
+
+fn follow(db: &TestDatabase, handle: &str) {
+    history(db, handle, 5);
+}
+
+/// Affinity below followed, but not never watched.
+fn rarely_watch(db: &TestDatabase, handle: &str) {
+    history(db, handle, 1);
+}
+
+fn ignore_source(db: &TestDatabase, handle: &str) {
+    history(db, handle, 0);
+}
+
+/// `video` seen on the home page in `visits` visits an hour apart, the last
+/// an hour ago.
+fn show_in_visits(db: &TestDatabase, video: &Video, visits: i64) {
+    let visit_repository = SqliteHomeVisitRepository::new(db.database());
+    let impression_repository = SqliteHomeImpressionRepository::new(db.database());
+    (1..=visits).rev().for_each(|hours| {
+        let seen_at = watched_timestamp() - chrono::Duration::hours(hours);
+        let visit = visit_repository.insert(seen_at).unwrap();
+        impression_repository
+            .insert(&HomeImpression {
+                spot: HomeSpot {
+                    visit_id: visit.id,
+                    row: HomeRow::Latest,
+                    position: RowPosition::new(0).unwrap(),
+                },
+                youtube_id: video.youtube_id.clone(),
+                video_id: video.id.clone(),
+                seen_at,
+            })
+            .unwrap();
+    });
+}
+
+/// Video ids of "New for you", in order.
+async fn new_for_you_ids(db: &TestDatabase) -> Vec<String> {
+    home(home_video_searcher(db))
+        .await
+        .unwrap()
+        .new_for_you
+        .into_iter()
+        .map(|video| video.youtube_id)
+        .collect()
 }

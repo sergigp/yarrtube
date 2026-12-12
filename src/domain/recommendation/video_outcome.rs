@@ -11,7 +11,10 @@ pub enum VideoOutcome {
 }
 
 impl VideoOutcome {
-    pub fn of(_video: &Video, _legacy_bulk: &LegacyBulkMarks, _now: DateTime<Utc>) -> Self {
-        Self::NotWatched
+    pub fn of(video: &Video, _legacy_bulk: &LegacyBulkMarks, _now: DateTime<Utc>) -> Self {
+        match video.watch.watched_at {
+            Some(at) => Self::ReallyWatched { at },
+            None => Self::NotWatched,
+        }
     }
 }
