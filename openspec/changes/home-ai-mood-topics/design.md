@@ -12,6 +12,7 @@
 - Assumptions (decided without asking, from the brief's suggested defaults): moods `listen`/`focus`/`light` + `unsure`; `tagging_enabled` global, default on; 150 topics offered; ≥5 evaluated videos per (source, topic); ≥3 own-mood candidates per row; mood rows of 6; one `home_show_moods` switch for both rows; tags per stored video row (a video in a channel and a playlist is tagged twice, rare); Ollama tagging runs at temperature 0 without thinking, context default 8192; tagging not shown in a video's steps.
 - Risks: model drift in topic vocabulary despite normalization and reuse; Haiku cost of a big backfill (~1.5k input tokens per video, documented); `VideoSearcher::list_home` grows again.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
+- Decided while building: a SQL trigger on `videos` deletes a video's tags and topics, not `ChannelDeleter`, `PlaylistDeleter` and the reconcilers, so no path that deletes a video can leave tags behind and `VideoTagsRepository` has no delete.
 
 ## Diagrams
 

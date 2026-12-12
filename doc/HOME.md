@@ -1,7 +1,8 @@
 # Home
 
 The home page picks videos from your library for you. It is all plain
-arithmetic on what you do in Yarrtube: no AI, nothing sent anywhere.
+arithmetic on what you do in Yarrtube, nothing sent anywhere. With
+[AI tagging](AI.md#tagging) on, it also uses each video's mood and topics.
 
 ## Sections
 
@@ -11,6 +12,8 @@ nothing to show is left out.
 | Section | What it holds | Order |
 |---|---|---|
 | **New for you** | Up to 8 fresh videos from sources you keep up with, one of them a wildcard | Best score first |
+| **🎧 Just listen** | Up to 6 unwatched videos that work with audio only | Best score first |
+| **🧠 Focus** | Up to 6 unwatched videos that need your attention | Best score first |
 | **Continue watching** | Up to 3 videos you started and played in the last 5 days | Last played first |
 | **More about \<category\>** | Up to 3 categories with the most unwatched videos, 6 videos each | Best score first |
 | **Quick watches** | Up to 6 unwatched videos under 15 minutes | Best score first |
@@ -33,6 +36,28 @@ A source is **followed** from an affinity of 0.35.
 
 A video's **score** is its source's affinity × its freshness (halved every
 72 hours since publication) × how little you have ignored it.
+
+With AI tagging on, the score uses the **video's** affinity: its source's,
+moved by the topic you watch most differently from the rest of that source (a
+topic counts from 5 videos). A topic every video of a channel has moves
+nothing.
+
+## Mood rows
+
+**Just listen** and **Focus** need AI tagging. A video nobody could tag takes
+its source's mood when at least 5 of its videos are tagged and 70% of them
+share one. A row shows once it has 3 videos tagged with its mood, and never
+repeats a video of New for you or Continue watching.
+
+While either row shows, **More about** and **Quick watches** are left out.
+With both rows empty, AI off or the rows turned off, the home is as without
+them.
+
+Each card says why it is there:
+
+- "You often watch videos like this from \<source\>": its topic.
+- "You watch most of \<source\>'s videos": you watched at least 60% of them.
+- "Good for listening" or "Good for focusing".
 
 ## New for you
 
@@ -76,6 +101,7 @@ In Yarrtube's own database, kept for 180 days:
 ## Turning sections off
 
 **Settings → General → Home sections** has a switch per section. The API
-names are `home_show_new_for_you`, `home_show_continue_watching`,
+names are `home_show_new_for_you`, `home_show_moods` (both mood rows),
+`home_show_continue_watching`,
 `home_show_categories`, `home_show_quick_watches` and `home_show_latest`
 (`PATCH /api/preferences`).

@@ -10,6 +10,8 @@ AI is optional and off by default. With it on, yarrtube can:
   summaries on too, and only against categories with an **AI prompt**
   describing the videos they should hold. See
   [Categories](CATEGORIES.md#let-ai-fill-them).
+- **Tag videos**: give each video a mood and up to 3 topics, for the home's
+  mood rows and ranking. See [Tagging](#tagging).
 
 ## Setup
 
@@ -39,6 +41,7 @@ key is never stored, returned or logged.
    **Test connection** checks it answers.
 2. Turn on **Summaries** and/or **Categorization**, each with its own model.
    You can tune the prompts and other parameters in the advanced settings.
+   **Tagging** is on already and needs neither.
 3. On each channel or playlist (add or edit dialog), tick **Summarize
    videos** and/or **Categorize videos**.
 4. For categorization, give each category an **AI prompt**: open the
@@ -55,8 +58,38 @@ A good prompt says what belongs and what doesn't:
   <img src="category_dialog.jpeg" alt="A category's AI prompt in Edit category" width="800"/>
 </p>
 
-Everything runs in the background: look for _Summarizing …_ and
-_Categorizing …_ in the Tasks page (**AI** tab).
+Everything runs in the background: look for _Summarizing …_,
+_Categorizing …_ and _Tagging …_ in the Tasks page (**AI** tab).
+
+## Tagging
+
+One small call per video asks two things:
+
+- **Mood**, one of `listen` (works with audio only), `focus` (needs your
+  attention), `light` (casual) or `unsure`, which tags no mood.
+- **Topics**, up to 3 short subjects (e.g. `world-championship`). Topics
+  already in use are reused. They are never shown: they only rank videos.
+
+The model is given the video's title, channel, duration, chapters,
+description, genre, YouTube tags and summary (if it has one), the channel's
+moods so far and the topics in use. The
+[prompt](../prompts/tagging/v1.md) is not editable.
+
+**Settings → AI → Tagging** turns it off (`tagging_enabled`) and picks the
+model (`tagging_model`, or `anthropic_tagging_model`), Ollama's context
+length (`tagging_context_length`, 8192 by default) or Anthropic's effort
+(`anthropic_tagging_effort`).
+
+A video is tagged once it is downloaded, if its source shows on the home and
+it is unwatched or published in the past 90 days. When tagging becomes
+available (AI or tagging turned on) and on every start, the videos still to
+tag are queued at once; the log says how many:
+
+```
+tag backfill eligible=412 queued=400 already_tagged=12 skipped=0
+```
+
+What the home does with the tags: [Home](HOME.md#mood-rows).
 
 ## What to expect
 
@@ -68,6 +101,8 @@ From my own tests:
 - **Anthropic** with Haiku 5.5: a few seconds per video, and much more
   accurate. Summarizing and categorizing 400 videos cost under $2
   (November 2026).
+- **Tagging**: about 1,500 input and 50 output tokens per video, one call per
+  video, so tagging a library of N videos the first time costs N calls.
 
 ## Troubleshooting
 
