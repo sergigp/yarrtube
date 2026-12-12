@@ -117,6 +117,188 @@ async fn it_should_prune_nothing_if_a_visit_continues() {
     );
 }
 
+#[tokio::test]
+async fn it_should_record_an_impression() {
+    let db = TestDatabase::new();
+    let impressions = SqliteHomeImpressionRepository::new(db.database());
+    seed_visit(&SqliteHomeVisitRepository::new(db.database()), now(), now());
+    seed_video(&db, "v1", "v1");
+
+    let response = record(recorder(&db), 1, request("rec-v1", "new_for_you", 0)).await;
+
+    assert_eq!(response, Ok(StatusCode::NO_CONTENT));
+    assert_eq!(
+        impressions.list_seen_since(days_ago(1)).unwrap(),
+        vec![seen(1, "v1", "rec-v1", HomeRow::NewForYou, 0)]
+    );
+}
+
+#[tokio::test]
+async fn it_should_keep_the_first_impression_of_a_youtube_video_in_a_visit() {
+    let db = TestDatabase::new();
+    let visits = SqliteHomeVisitRepository::new(db.database());
+    let impressions = SqliteHomeImpressionRepository::new(db.database());
+    seed_visit(&visits, now(), now());
+    seed_visit(&visits, now(), now());
+    seed_video(&db, "v1", "v1");
+    seed_video(&db, "copy", "v1");
+
+    record(recorder(&db), 1, request("rec-v1", "latest", 4))
+        .await
+        .unwrap();
+    record(recorder(&db), 1, request("rec-v1", "new_for_you", 0))
+        .await
+        .unwrap();
+    record(recorder(&db), 1, request("rec-copy", "new_for_you", 1))
+        .await
+        .unwrap();
+    record(recorder(&db), 2, request("rec-v1", "new_for_you", 0))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        impressions.list_seen_since(days_ago(1)).unwrap(),
+        vec![
+            seen(1, "v1", "rec-v1", HomeRow::Latest, 4),
+            seen(2, "v1", "rec-v1", HomeRow::NewForYou, 0),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn it_should_record_a_category_impression_with_its_category() {
+    let db = TestDatabase::new();
+    let impressions = SqliteHomeImpressionRepository::new(db.database());
+    seed_visit(&SqliteHomeVisitRepository::new(db.database()), now(), now());
+    seed_video(&db, "v1", "v1");
+    let request = RecordImpressionRequest {
+        category_id: Some("chess".to_string()),
+        ..request("rec-v1", "category", 2)
+    };
+
+    let response = record(recorder(&db), 1, request).await;
+
+    assert_eq!(response, Ok(StatusCode::NO_CONTENT));
+    assert_eq!(
+        impressions.list_seen_since(days_ago(1)).unwrap(),
+        vec![seen(
+            1,
+            "v1",
+            "rec-v1",
+            HomeRow::Category(CategoryId::new("chess").unwrap()),
+            2
+        )]
+    );
+}
+
+#[tokio::test]
+async fn it_should_fail_to_record_an_impression_if_category_missing() {
+    let db = TestDatabase::new();
+
+    let response = record(recorder(&db), 1, request("rec-v1", "category", 0)).await;
+
+    assert_eq!(
+        response,
+        Err(ApiError::bad_request(
+            "category_id is required for the category row"
+        ))
+    );
+}
+
+#[tokio::test]
+async fn it_should_fail_to_record_an_impression_if_row_unknown() {
+    let db = TestDatabase::new();
+
+    let response = record(recorder(&db), 1, request("rec-v1", "sidebar", 0)).await;
+
+    assert_eq!(
+        response,
+        Err(ApiError::bad_request(
+            "Row must be one of new_for_you, continue_watching, category, quick_watches or latest (got \"sidebar\")"
+        ))
+    );
+}
+
+#[tokio::test]
+async fn it_should_fail_to_record_an_impression_if_visit_not_found() {
+    let db = TestDatabase::new();
+    let impressions = SqliteHomeImpressionRepository::new(db.database());
+    seed_video(&db, "v1", "v1");
+
+    let response = record(recorder(&db), 7, request("rec-v1", "latest", 0)).await;
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "home visit 7 not found"
+        ))
+    );
+    assert_eq!(impressions.list_seen_since(days_ago(1)).unwrap(), vec![]);
+}
+
+#[tokio::test]
+async fn it_should_fail_to_record_an_impression_if_video_not_found() {
+    let db = TestDatabase::new();
+    seed_visit(&SqliteHomeVisitRepository::new(db.database()), now(), now());
+
+    let response = record(recorder(&db), 1, request("missing", "latest", 0)).await;
+
+    assert_eq!(
+        response,
+        Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "video missing not found"
+        ))
+    );
+}
+
+async fn record(
+    recorder: HomeVisitRecorder,
+    visit_id: i64,
+    request: RecordImpressionRequest,
+) -> Result<StatusCode, ApiError> {
+    record_home_impression(State(recorder), Path(visit_id), Json(request)).await
+}
+
+fn request(video_id: &str, row: &str, position: i64) -> RecordImpressionRequest {
+    RecordImpressionRequest {
+        video_id: Some(video_id.to_string()),
+        row: Some(row.to_string()),
+        position: Some(position),
+        category_id: None,
+    }
+}
+
+/// Stores a video `rec-<id>` of the YouTube video `youtube_id`.
+fn seed_video(db: &TestDatabase, id: &str, youtube_id: &str) {
+    SqliteVideoRepository::new(db.database())
+        .insert(&Video {
+            id: VideoId::new(format!("rec-{id}")).unwrap(),
+            ..video(youtube_id)
+        })
+        .unwrap();
+}
+
+fn seen(
+    visit_id: i64,
+    youtube_id: &str,
+    video_id: &str,
+    row: HomeRow,
+    position: i64,
+) -> HomeImpression {
+    HomeImpression {
+        spot: HomeSpot {
+            visit_id: HomeVisitId::new(visit_id).unwrap(),
+            row,
+            position: RowPosition::new(position).unwrap(),
+        },
+        youtube_id: YoutubeVideoId::new(youtube_id).unwrap(),
+        video_id: VideoId::new(video_id).unwrap(),
+        seen_at: now(),
+    }
+}
+
 async fn start(recorder: HomeVisitRecorder) -> Result<HomeVisitResponse, ApiError> {
     start_home_visit(State(recorder))
         .await

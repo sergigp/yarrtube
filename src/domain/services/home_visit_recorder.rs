@@ -1,5 +1,7 @@
-use crate::domain::home_visit::{HomeSpot, HomeVisit, OpenHomeVisitError, RecordImpressionError};
-use crate::domain::video::VideoId;
+use crate::domain::home_visit::{
+    HomeImpression, HomeSpot, HomeVisit, OpenHomeVisitError, RecordImpressionError,
+};
+use crate::domain::video::{Video, VideoId};
 use crate::infrastructure::repositories::sqlite_home_impression_repository::HomeImpressionRepository;
 use crate::infrastructure::repositories::sqlite_home_visit_repository::HomeVisitRepository;
 use crate::infrastructure::repositories::sqlite_video_play_repository::VideoPlayRepository;
@@ -58,10 +60,19 @@ impl HomeVisitRecorderApi for HomeVisitRecorder {
 
     fn record_impression(
         &self,
-        _video_id: &VideoId,
-        _spot: HomeSpot,
+        video_id: &VideoId,
+        spot: HomeSpot,
     ) -> Result<(), RecordImpressionError> {
-        Ok(())
+        self.ensure_visit_exists(&spot)?;
+        let video = self.find_video(video_id)?;
+        self.home_impression_repository
+            .insert(&HomeImpression {
+                spot,
+                youtube_id: video.youtube_id,
+                video_id: video.id,
+                seen_at: self.clock.now(),
+            })
+            .map_err(RecordImpressionError::Repository)
     }
 }
 
@@ -86,5 +97,20 @@ impl HomeVisitRecorder {
         self.home_impression_repository.delete_seen_before(cutoff)?;
         self.video_play_repository.delete_started_before(cutoff)?;
         Ok(visit)
+    }
+
+    fn ensure_visit_exists(&self, spot: &HomeSpot) -> Result<(), RecordImpressionError> {
+        self.home_visit_repository
+            .find(&spot.visit_id)
+            .map_err(RecordImpressionError::Repository)?
+            .map(drop)
+            .ok_or(RecordImpressionError::VisitNotFound(spot.visit_id))
+    }
+
+    fn find_video(&self, video_id: &VideoId) -> Result<Video, RecordImpressionError> {
+        self.video_repository
+            .find(video_id)
+            .map_err(RecordImpressionError::Repository)?
+            .ok_or_else(|| RecordImpressionError::VideoNotFound(video_id.clone()))
     }
 }
