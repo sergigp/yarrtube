@@ -10026,6 +10026,39 @@ async fn it_should_explain_a_mood_card_by_its_mood_on_home() {
     );
 }
 
+#[tokio::test]
+async fn it_should_measure_a_topic_against_the_tagged_videos_of_its_source_on_home() {
+    let db = TestDatabase::new();
+    ai_on_without_new_for_you(&db);
+    seed_channel(&db, "@talks");
+    (1..=6).for_each(|i| seed_history_video(&db, &format!("chess{i}"), i, true, &["chess"]));
+    (7..=12).for_each(|i| {
+        let untagged = downloaded_video(&format!("untagged{i}"), "untagged", None, i);
+        seed_video_of(&db, "@talks", &untagged, i);
+        save_published_at(&db, &untagged, watched_timestamp() - Duration::days(14), i);
+    });
+    (1..=3).for_each(|i| {
+        seed_published(
+            &db,
+            &format!("l{i}"),
+            20 + i,
+            watched_timestamp(),
+            Some(Mood::Listen),
+            &["chess"],
+        )
+    });
+
+    let home = home(home_video_searcher(&db)).await.unwrap();
+
+    assert_eq!(
+        home.listen.into_iter().next().map(|video| video.reason),
+        Some(MoodReasonResponse {
+            kind: "mood".to_string(),
+            watched_share: None
+        })
+    );
+}
+
 async fn favorite(video_favoriter: VideoFavoriter, id: &str) -> Result<StatusCode, ApiError> {
     favorite_video(State(video_favoriter), Path(id.to_string())).await
 }

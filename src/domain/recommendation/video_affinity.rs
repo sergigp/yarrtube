@@ -87,6 +87,17 @@ mod tests {
         );
     }
 
+    #[test]
+    fn it_should_score_affinity_as_a_fraction_of_1() {
+        assert_eq!(
+            [
+                VideoAffinity::of_source(source(350)).score(),
+                VideoAffinity::of_source(source(1000)).score()
+            ],
+            [0.35, 1.0]
+        );
+    }
+
     fn affinity(source_score: u32, tagged: u32, topics: &[u32]) -> u32 {
         let topics: Vec<TopicAffinity> = topics.iter().map(|topic| share(*topic, 8)).collect();
         VideoAffinity::of(source(source_score), share(tagged, 20), &topics).score_per_mille

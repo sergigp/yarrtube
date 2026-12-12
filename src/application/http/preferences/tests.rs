@@ -2083,6 +2083,33 @@ async fn it_should_retry_failed_taggings_if_a_tagging_setting_changes() {
 }
 
 #[tokio::test]
+async fn it_should_retry_failed_taggings_if_the_ollama_url_changes() {
+    let db = TestDatabase::new();
+    let repository = Arc::new(SqlitePreferencesRepository::new(db.database()));
+    repository.save(&ai_on_tagging_off()).unwrap();
+    let video_repository = SqliteVideoRepository::new(db.database());
+    let video = failed_tagging_video();
+    video_repository.insert(&video).unwrap();
+    let preferences_updater = preferences_updater(&db, repository);
+    let request = UpdatePreferencesRequest {
+        ollama_url: Some("http://other.local:11434".to_string()),
+        ..UpdatePreferencesRequest::default()
+    };
+
+    update(preferences_updater, request).await.unwrap();
+
+    assert_eq!(
+        video_repository.find(&video.id).unwrap(),
+        Some(Video {
+            version: 1,
+            tagging: StepState::pending(),
+            updated_at: fixed_timestamp(),
+            ..video
+        })
+    );
+}
+
+#[tokio::test]
 async fn it_should_keep_failed_taggings_if_tagging_is_only_turned_on() {
     let db = TestDatabase::new();
     let repository = Arc::new(SqlitePreferencesRepository::new(db.database()));
