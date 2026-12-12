@@ -118,13 +118,13 @@ impl TagBackfiller {
             .into_iter()
             .filter(|playlist| !playlist.exclude_from_home)
             .map(|playlist| CategoryMember::Playlist(playlist.id));
-        let ids = channels.chain(playlists).try_fold(
-            Vec::new(),
-            |mut ids: Vec<VideoId>, source| -> anyhow::Result<Vec<VideoId>> {
-                ids.extend(self.video_ids(&source)?);
-                Ok(ids)
-            },
-        )?;
+        let ids: Vec<VideoId> = channels
+            .chain(playlists)
+            .map(|source| self.video_ids(&source))
+            .collect::<anyhow::Result<Vec<_>>>()?
+            .into_iter()
+            .flatten()
+            .collect();
         Ok(self
             .video_repository
             .find_many(&ids)?

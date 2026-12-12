@@ -36,10 +36,9 @@ impl HomeSignals {
     pub fn video_affinity_of(&self, video: &SourcedVideo) -> VideoAffinity {
         let source = self.affinity_of(&video.source);
         let key = video.source.show_key();
-        let Some(tags) = self.tags.get(&video.video.id) else {
-            return VideoAffinity::of_source(source);
-        };
-        let Some(tagged_share) = self.tagged_shares.get(&key) else {
+        let (Some(tags), Some(tagged_share)) =
+            (self.tags.get(&video.video.id), self.tagged_shares.get(&key))
+        else {
             return VideoAffinity::of_source(source);
         };
         let topics: Vec<TopicAffinity> = tags

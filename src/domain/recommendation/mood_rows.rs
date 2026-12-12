@@ -21,17 +21,16 @@ pub fn mood_rows(
     limit: usize,
 ) -> MoodPicks {
     let mut seen = HashSet::new();
-    let unwatched: Vec<SourcedVideo> = candidates
+    let unwatched: Vec<&SourcedVideo> = candidates
         .iter()
         .filter(|sourced| sourced.video.is_downloaded_and_unwatched())
         .filter(|sourced| seen.insert(&sourced.video.youtube_id))
-        .cloned()
         .collect();
     let row = |mood: Mood| {
         let of_mood: Vec<SourcedVideo> = unwatched
             .iter()
             .filter(|sourced| signals.mood_of(sourced) == Some(mood))
-            .cloned()
+            .map(|sourced| (*sourced).clone())
             .collect();
         let own = of_mood
             .iter()
