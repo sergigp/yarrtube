@@ -151,8 +151,20 @@ impl VideoPlayRepository for SqliteVideoPlayRepository {
             .collect()
     }
 
-    fn find_latest_of(&self, _youtube_id: &YoutubeVideoId) -> anyhow::Result<Option<VideoPlay>> {
-        Ok(None)
+    fn find_latest_of(&self, youtube_id: &YoutubeVideoId) -> anyhow::Result<Option<VideoPlay>> {
+        let conn = self.db.read()?;
+        conn.query_row(
+            "SELECT id, video_id, youtube_id, started_at, origin, visit_id, row_kind,
+                    category_id, position, furthest_position_seconds, became_watched,
+                    played_seconds, engaged_at, rewatch
+             FROM video_plays WHERE youtube_id = ?1 ORDER BY started_at DESC, id DESC LIMIT 1",
+            params![youtube_id.as_str()],
+            Self::read_row,
+        )
+        .optional()
+        .context("failed to find latest video play")?
+        .map(Self::row_to_play)
+        .transpose()
     }
 }
 

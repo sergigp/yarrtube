@@ -9001,6 +9001,69 @@ async fn it_should_record_a_play_of_a_watched_video_as_a_rewatch() {
 }
 
 #[tokio::test]
+async fn it_should_record_a_play_picking_up_an_unfinished_rewatch_as_a_rewatch() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    seed_play_video(&db);
+    seed_earlier_play(&db, "rec-vid1", true, false);
+    let recorder = video_play_recorder(db.database(), watched_timestamp());
+
+    start_play(recorder, "rec-vid1", play_request("channel"))
+        .await
+        .unwrap();
+
+    assert_eq!(rewatch_of(&plays, 2), Some(true));
+}
+
+#[tokio::test]
+async fn it_should_record_a_rewatch_picked_up_on_another_copy() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    seed_play_video(&db);
+    SqliteVideoRepository::new(db.database())
+        .insert(&playlist_copy_of(&video_with_duration("vid1", Some(100))))
+        .unwrap();
+    seed_earlier_play(&db, "rec-vid1", true, false);
+    let recorder = video_play_recorder(db.database(), watched_timestamp());
+
+    start_play(recorder, "rec-vid1-playlist", play_request("playlist"))
+        .await
+        .unwrap();
+
+    assert_eq!(rewatch_of(&plays, 2), Some(true));
+}
+
+#[tokio::test]
+async fn it_should_not_record_a_rewatch_after_a_finished_one() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    seed_play_video(&db);
+    seed_earlier_play(&db, "rec-vid1", true, true);
+    let recorder = video_play_recorder(db.database(), watched_timestamp());
+
+    start_play(recorder, "rec-vid1", play_request("channel"))
+        .await
+        .unwrap();
+
+    assert_eq!(rewatch_of(&plays, 2), Some(false));
+}
+
+#[tokio::test]
+async fn it_should_not_record_a_rewatch_picking_up_an_unfinished_first_watch() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    seed_play_video(&db);
+    seed_earlier_play(&db, "rec-vid1", false, false);
+    let recorder = video_play_recorder(db.database(), watched_timestamp());
+
+    start_play(recorder, "rec-vid1", play_request("channel"))
+        .await
+        .unwrap();
+
+    assert_eq!(rewatch_of(&plays, 2), Some(false));
+}
+
+#[tokio::test]
 async fn it_should_engage_a_play_that_played_half() {
     let db = TestDatabase::new();
     let plays = SqliteVideoPlayRepository::new(db.database());
@@ -11475,6 +11538,30 @@ fn played(play: VideoPlay, seconds: i64) -> VideoPlay {
         played: PlayedSeconds::new(seconds).unwrap(),
         ..play
     }
+}
+
+/// Stores a play of `video_id`, a copy of `vid1`, started an hour ago.
+fn seed_earlier_play(db: &TestDatabase, video_id: &str, rewatch: bool, became_watched: bool) {
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    let play = plays
+        .insert(&NewVideoPlay {
+            video_id: VideoId::new(video_id).unwrap(),
+            youtube_id: YoutubeVideoId::new("vid1").unwrap(),
+            origin: PlayOrigin::Channel,
+            started_at: watched_timestamp() - chrono::Duration::hours(1),
+            rewatch,
+        })
+        .unwrap();
+    plays
+        .save(&VideoPlay {
+            became_watched,
+            ..play
+        })
+        .unwrap();
+}
+
+fn rewatch_of(plays: &SqliteVideoPlayRepository, id: i64) -> Option<bool> {
+    plays.find(&play_id(id)).unwrap().map(|play| play.rewatch)
 }
 
 /// Stores a channel play of `seed_play_video`'s video that got to

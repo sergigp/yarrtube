@@ -54,6 +54,6 @@ impl VideoPlay {
     /// A rewatch that never made the video watched again: the next play of its
     /// YouTube video continues it.
     pub fn leaves_a_rewatch_unfinished(&self) -> bool {
-        false
+        self.rewatch && !self.became_watched
     }
 }

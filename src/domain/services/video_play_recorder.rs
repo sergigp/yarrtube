@@ -48,8 +48,8 @@ pub trait VideoPlayRecorderApi: Send + Sync {
 impl VideoPlayRecorderApi for VideoPlayRecorder {
     fn start(&self, video_id: &VideoId, origin: PlayOrigin) -> Result<VideoPlay, RecordPlayError> {
         let video = self.find_video(video_id)?;
-        let rewatch = video.watch.is_watched();
         self.ensure_visit_exists(&origin)?;
+        let rewatch = self.is_rewatch(&video)?;
         self.video_play_repository
             .insert(&NewVideoPlay {
                 video_id: video.id,
@@ -91,6 +91,19 @@ impl VideoPlayRecorder {
             .find(video_id)
             .map_err(RecordPlayError::Repository)?
             .ok_or_else(|| RecordPlayError::VideoNotFound(video_id.clone()))
+    }
+
+    /// The video is watched, or the latest play of its YouTube video left a
+    /// rewatch unfinished.
+    fn is_rewatch(&self, video: &Video) -> Result<bool, RecordPlayError> {
+        if video.watch.is_watched() {
+            return Ok(true);
+        }
+        Ok(self
+            .video_play_repository
+            .find_latest_of(&video.youtube_id)
+            .map_err(RecordPlayError::Repository)?
+            .is_some_and(|play| play.leaves_a_rewatch_unfinished()))
     }
 
     fn ensure_visit_exists(&self, origin: &PlayOrigin) -> Result<(), RecordPlayError> {
