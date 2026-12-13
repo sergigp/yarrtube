@@ -25,7 +25,7 @@ pub struct VideoPlay {
 
 impl VideoPlay {
     /// Furthest position becomes the larger one; once watched through it,
-    /// stays so.
+    /// stays so. Only what was played engages it, not where it got to.
     pub fn record_progress(
         self,
         position: PlaybackPosition,
@@ -39,14 +39,13 @@ impl VideoPlay {
         } else {
             self.furthest_position
         };
-        let halfway =
-            duration_seconds.is_some_and(|duration| furthest_position.seconds() * 2 >= duration);
+        let half = duration_seconds.is_some_and(|duration| played.seconds() * 2 >= duration);
+        let engaged = half || played.seconds() >= ENGAGED_AFTER_SECONDS;
         Self {
             furthest_position,
             became_watched: self.became_watched || became_watched,
-            engaged_at: self
-                .engaged_at
-                .or_else(|| (halfway || became_watched).then_some(now)),
+            played,
+            engaged_at: self.engaged_at.or_else(|| engaged.then_some(now)),
             ..self
         }
     }

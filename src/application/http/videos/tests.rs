@@ -9001,7 +9001,7 @@ async fn it_should_record_a_play_of_a_watched_video_as_a_rewatch() {
 }
 
 #[tokio::test]
-async fn it_should_record_when_a_play_got_half_watched() {
+async fn it_should_engage_a_play_that_played_half() {
     let db = TestDatabase::new();
     let plays = SqliteVideoPlayRepository::new(db.database());
     SqliteVideoRepository::new(db.database())
@@ -9009,13 +9009,123 @@ async fn it_should_record_when_a_play_got_half_watched() {
         .unwrap();
     seed_play(&db, 0);
 
-    record_progress(progress_updater(&db), "rec-vid1", play_report(500, 1))
+    record_progress(progress_updater(&db), "rec-vid1", played_report(500, 500))
         .await
         .unwrap();
 
     assert_eq!(
         plays.find(&play_id(1)).unwrap(),
-        Some(engaged(progressed_play(500, false), watched_timestamp()))
+        Some(engaged(
+            played(progressed_play(500, false), 500),
+            watched_timestamp()
+        ))
+    );
+}
+
+#[tokio::test]
+async fn it_should_engage_a_play_that_played_8_minutes() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    SqliteVideoRepository::new(db.database())
+        .insert(&video_with_duration("vid1", Some(3600)))
+        .unwrap();
+    seed_play(&db, 0);
+
+    record_progress(progress_updater(&db), "rec-vid1", played_report(480, 480))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        plays.find(&play_id(1)).unwrap(),
+        Some(engaged(
+            played(progressed_play(480, false), 480),
+            watched_timestamp()
+        ))
+    );
+}
+
+#[tokio::test]
+async fn it_should_not_engage_a_play_resumed_past_half() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    SqliteVideoRepository::new(db.database())
+        .insert(&video_with_duration("vid1", Some(1000)))
+        .unwrap();
+    seed_play(&db, 0);
+
+    record_progress(progress_updater(&db), "rec-vid1", played_report(615, 15))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        plays.find(&play_id(1)).unwrap(),
+        Some(played(progressed_play(615, false), 15))
+    );
+}
+
+#[tokio::test]
+async fn it_should_not_engage_a_play_that_sought_forward() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    SqliteVideoRepository::new(db.database())
+        .insert(&video_with_duration("vid1", Some(1000)))
+        .unwrap();
+    seed_play(&db, 0);
+
+    record_progress(progress_updater(&db), "rec-vid1", played_report(900, 20))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        plays.find(&play_id(1)).unwrap(),
+        Some(played(progressed_play(900, true), 20))
+    );
+}
+
+#[tokio::test]
+async fn it_should_not_engage_a_play_only_for_making_the_video_watched() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    SqliteVideoRepository::new(db.database())
+        .insert(&video_with_duration("vid1", Some(1000)))
+        .unwrap();
+    seed_play(&db, 880);
+
+    let response = record_progress(progress_updater(&db), "rec-vid1", played_report(905, 25)).await;
+
+    assert_eq!(response, Ok(RecordProgressResponse { watched: true }));
+    assert_eq!(
+        plays.find(&play_id(1)).unwrap(),
+        Some(played(progressed_play(905, true), 25))
+    );
+}
+
+#[tokio::test]
+async fn it_should_engage_a_play_of_unknown_duration_after_8_minutes() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    SqliteVideoRepository::new(db.database())
+        .insert(&video_with_duration("vid1", None))
+        .unwrap();
+    seed_play(&db, 0);
+
+    record_progress(progress_updater(&db), "rec-vid1", played_report(300, 300))
+        .await
+        .unwrap();
+    let after_5_minutes = plays.find(&play_id(1)).unwrap();
+    record_progress(progress_updater(&db), "rec-vid1", played_report(480, 480))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        (after_5_minutes, plays.find(&play_id(1)).unwrap()),
+        (
+            Some(played(progressed_play(300, false), 300)),
+            Some(engaged(
+                played(progressed_play(480, false), 480),
+                watched_timestamp()
+            ))
+        )
     );
 }
 
@@ -9043,25 +9153,6 @@ async fn it_should_keep_when_a_play_got_half_watched() {
 }
 
 #[tokio::test]
-async fn it_should_not_half_watch_a_play_of_unknown_duration() {
-    let db = TestDatabase::new();
-    let plays = SqliteVideoPlayRepository::new(db.database());
-    SqliteVideoRepository::new(db.database())
-        .insert(&video_with_duration("vid1", None))
-        .unwrap();
-    seed_play(&db, 0);
-
-    record_progress(progress_updater(&db), "rec-vid1", play_report(5000, 1))
-        .await
-        .unwrap();
-
-    assert_eq!(
-        plays.find(&play_id(1)).unwrap(),
-        Some(progressed_play(5000, false))
-    );
-}
-
-#[tokio::test]
 async fn it_should_raise_the_play_furthest_position_on_progress() {
     let db = TestDatabase::new();
     let plays = SqliteVideoPlayRepository::new(db.database());
@@ -9077,7 +9168,7 @@ async fn it_should_raise_the_play_furthest_position_on_progress() {
 
     assert_eq!(
         plays.find(&play_id(1)).unwrap(),
-        Some(engaged(progressed_play(75, false), watched_timestamp()))
+        Some(progressed_play(75, false))
     );
 }
 
@@ -9094,7 +9185,7 @@ async fn it_should_keep_the_play_furthest_position_if_seeking_back() {
 
     assert_eq!(
         plays.find(&play_id(1)).unwrap(),
-        Some(engaged(progressed_play(60, false), watched_timestamp()))
+        Some(progressed_play(60, false))
     );
 }
 
@@ -9110,7 +9201,7 @@ async fn it_should_count_a_play_watched_if_progress_crosses_90_percent() {
     assert_eq!(response, Ok(RecordProgressResponse { watched: true }));
     assert_eq!(
         plays.find(&play_id(1)).unwrap(),
-        Some(engaged(progressed_play(95, true), watched_timestamp()))
+        Some(progressed_play(95, true))
     );
 }
 
@@ -11320,6 +11411,21 @@ fn play_report(position_seconds: i64, play: i64) -> RecordProgressRequest {
     RecordProgressRequest {
         play_id: Some(play),
         ..progress_request(position_seconds)
+    }
+}
+
+/// A report at `position_seconds` of play 1, which has played `seconds`.
+fn played_report(position_seconds: i64, seconds: i64) -> RecordProgressRequest {
+    RecordProgressRequest {
+        played_seconds: Some(seconds),
+        ..play_report(position_seconds, 1)
+    }
+}
+
+fn played(play: VideoPlay, seconds: i64) -> VideoPlay {
+    VideoPlay {
+        played: PlayedSeconds::new(seconds).unwrap(),
+        ..play
     }
 }
 

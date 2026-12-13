@@ -375,6 +375,36 @@ async fn it_should_not_count_a_hit_reached_after_12_hours() {
 }
 
 #[tokio::test]
+async fn it_should_not_count_a_watched_through_play_never_engaged_as_a_hit() {
+    let db = TestDatabase::new();
+    let visit = seed_visit(
+        &SqliteHomeVisitRepository::new(db.database()),
+        minutes_ago(60),
+        minutes_ago(60),
+    );
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    let play = plays
+        .insert(&home_play(
+            visit.id,
+            HomeRow::NewForYou,
+            0,
+            "v1",
+            minutes_ago(60),
+        ))
+        .unwrap();
+    plays
+        .save(&VideoPlay {
+            became_watched: true,
+            ..play
+        })
+        .unwrap();
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.weeks.first(), Some(&week(0, 1, 0)));
+}
+
+#[tokio::test]
 async fn it_should_not_count_a_rewatch_as_a_hit() {
     let db = TestDatabase::new();
     let visit = seed_visit(
@@ -942,13 +972,13 @@ fn home_play(
     }
 }
 
-/// Stores `play`, half watched `half_after` it started.
-fn seed_play(db: &TestDatabase, play: NewVideoPlay, half_after: Option<Duration>) {
+/// Stores `play`, engaged `engaged_after` it started.
+fn seed_play(db: &TestDatabase, play: NewVideoPlay, engaged_after: Option<Duration>) {
     let plays = SqliteVideoPlayRepository::new(db.database());
     let stored = plays.insert(&play).unwrap();
     plays
         .save(&VideoPlay {
-            engaged_at: half_after.map(|after| stored.started_at + after),
+            engaged_at: engaged_after.map(|after| stored.started_at + after),
             ..stored
         })
         .unwrap();
@@ -1017,7 +1047,7 @@ fn seed_impression(db: &TestDatabase, visit_id: HomeVisitId, youtube_id: &str, r
         .unwrap();
 }
 
-/// A play from a card of an hour ago, half watched 10 minutes later if `hit`.
+/// A play from a card of an hour ago, engaged 10 minutes later if `hit`.
 fn seed_row_play(
     db: &TestDatabase,
     visit_id: HomeVisitId,
