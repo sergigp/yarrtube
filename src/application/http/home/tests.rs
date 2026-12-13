@@ -484,6 +484,30 @@ async fn it_should_fail_to_read_metrics_if_weeks_out_of_range() {
 }
 
 #[tokio::test]
+async fn it_should_count_a_visit_at_a_week_boundary_in_the_older_week() {
+    let db = TestDatabase::new();
+    seed_visit(
+        &SqliteHomeVisitRepository::new(db.database()),
+        days_ago(7),
+        days_ago(7),
+    );
+
+    let response = metrics(metrics_reader(&db), Some("2")).await.unwrap();
+
+    assert_eq!(response.weeks, vec![week(0, 0, 0), week(1, 1, 0)]);
+}
+
+#[tokio::test]
+async fn it_should_fail_to_read_metrics_if_the_database_fails() {
+    let response = metrics(any_metrics_reader(), None).await;
+
+    assert_eq!(
+        response,
+        Err(ApiError::internal("failed to prepare list home visits"))
+    );
+}
+
+#[tokio::test]
 async fn it_should_count_seen_plays_and_hits_per_row() {
     let db = TestDatabase::new();
     let visit = seed_recent_visit(&db);
@@ -610,6 +634,30 @@ async fn it_should_not_count_a_card_seen_in_2_visits() {
     let response = metrics(metrics_reader(&db), None).await.unwrap();
 
     assert_eq!(response.top_row, top_row(1, 0));
+}
+
+#[tokio::test]
+async fn it_should_count_a_card_ignored_if_only_another_video_was_played() {
+    let db = TestDatabase::new();
+    (0..3).for_each(|_| {
+        let visit = seed_recent_visit(&db);
+        seed_impression(&db, visit, "v1", HomeRow::NewForYou);
+    });
+    let play = NewVideoPlay {
+        origin: PlayOrigin::Channel,
+        ..home_play(
+            HomeVisitId::new(1).unwrap(),
+            HomeRow::NewForYou,
+            0,
+            "v2",
+            minutes_ago(30),
+        )
+    };
+    seed_play(&db, play, None);
+
+    let response = metrics(metrics_reader(&db), None).await.unwrap();
+
+    assert_eq!(response.top_row, top_row(1, 1));
 }
 
 #[tokio::test]
