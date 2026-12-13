@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { beaconVideoProgress, recordVideoProgress, startVideoPlay } from '@/api/client'
 import { queryKeys } from '@/api/queries'
+import { playedSeconds } from '@/lib/playedSeconds'
 import type { PlayOrigin, Video, VideoProgress } from '@/api/types'
 
 const REPORT_INTERVAL_MS = 15000
@@ -78,6 +79,7 @@ export function useWatchProgress(
         position_seconds: Math.floor(element.currentTime),
         duration_seconds: reportableDuration(element.duration),
         was_watched: session.watched,
+        played_seconds: playedSeconds(element.played),
       }
     }
 
@@ -102,7 +104,7 @@ export function useWatchProgress(
 
     const report = ({ beacon = false } = {}) => {
       const { progress: held, playId } = session
-      const progress = held && playId !== undefined ? { ...held, play_id: playId } : held
+      const progress = held && forPlay(held, playId)
       if (
         !session.played ||
         !progress ||
@@ -229,6 +231,12 @@ interface PlaybackSession {
   played: boolean
   playRecorded: boolean
   playId: number | undefined
+}
+
+/** `held` as sent: what was played counts only with the play it belongs to. */
+function forPlay(held: VideoProgress, playId: number | undefined): VideoProgress {
+  const { played_seconds, ...progress } = held
+  return playId === undefined ? progress : { ...progress, play_id: playId, played_seconds }
 }
 
 function seekTo(element: HTMLVideoElement, seconds: number): void {

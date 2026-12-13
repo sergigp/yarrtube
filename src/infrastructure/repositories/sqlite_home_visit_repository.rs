@@ -12,6 +12,7 @@ pub trait HomeVisitRepository: Send + Sync {
     /// Writes when the visit was last seen.
     fn save(&self, visit: &HomeVisit) -> anyhow::Result<()>;
     fn delete_started_before(&self, cutoff: DateTime<Utc>) -> anyhow::Result<()>;
+    fn list_started_since(&self, since: DateTime<Utc>) -> anyhow::Result<Vec<HomeVisit>>;
 }
 
 pub struct SqliteHomeVisitRepository {
@@ -87,6 +88,23 @@ impl HomeVisitRepository for SqliteHomeVisitRepository {
             .context("failed to delete old home visits")?;
         Ok(())
     }
+
+    fn list_started_since(&self, since: DateTime<Utc>) -> anyhow::Result<Vec<HomeVisit>> {
+        let conn = self.db.read()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, started_at, last_seen_at FROM home_visits
+                 WHERE started_at >= ?1 ORDER BY id",
+            )
+            .context("failed to prepare list home visits")?;
+        stmt.query_map(params![since.to_rfc3339()], Self::read_row)
+            .and_then(|rows| rows.collect::<Result<Vec<_>, _>>())
+            .inspect_err(|e| tracing::error!(error = %e, "failed to list home visits"))
+            .context("failed to list home visits")?
+            .into_iter()
+            .map(Self::row_to_visit)
+            .collect()
+    }
 }
 
 impl SqliteHomeVisitRepository {
@@ -138,6 +156,18 @@ mod tests {
         repository.save(&seen_again).unwrap();
 
         assert_eq!(repository.find(&seen_again.id).unwrap(), Some(seen_again));
+    }
+
+    #[test]
+    fn it_should_list_visits_started_since() {
+        let (_db, repository) = repo();
+        repository.insert(time(1)).unwrap();
+        let recent = repository.insert(time(2)).unwrap();
+
+        assert_eq!(
+            repository.list_started_since(time(2)).unwrap(),
+            vec![recent]
+        );
     }
 
     #[test]

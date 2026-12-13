@@ -5,7 +5,7 @@ import { recordHomeImpression } from '@/api/client'
 import type { HomeRow, HomeVideo, Mood, MoodVideo } from '@/api/types'
 import { useHomeVisit } from '@/hooks/useHomeVisit'
 import { moodReasonText } from '@/lib/moodReason'
-import { reasonText } from '@/lib/newForYouReason'
+import { newForYouRow, reasonText } from '@/lib/newForYouReason'
 import type { PlayOriginState } from '@/lib/playOrigin'
 import type { VideoGridLayout } from '@/lib/videoGridLayout'
 import type { CategoryChip } from './CategoryChips'
@@ -107,13 +107,20 @@ function HomeSkeleton() {
   )
 }
 
+/** A section's row, or each card's where they differ. */
+type CardRow = HomeRow | ((video: HomeVideo) => HomeRow)
+
+function rowOf(row: CardRow, video: HomeVideo): HomeRow {
+  return typeof row === 'function' ? row(video) : row
+}
+
 /**
  * Records each card seen during the visit, once per YouTube video. Gives a
  * row's `onCardSeen`, none until the visit is known.
  */
 function useImpressions(visitId: number | undefined) {
   const recorded = useRef(new Set<string>())
-  return (row: HomeRow, categoryId?: string) =>
+  return (row: CardRow, categoryId?: string) =>
     visitId === undefined
       ? undefined
       : (video: HomeVideo, index: number) => {
@@ -123,7 +130,7 @@ function useImpressions(visitId: number | undefined) {
           recorded.current.add(video.youtube_id)
           recordHomeImpression(video.id, {
             visit_id: visitId,
-            row,
+            row: rowOf(row, video),
             position: index,
             category_id: categoryId,
           }).catch(() => {})
@@ -193,14 +200,14 @@ export function Home() {
   )
   const visitId = useHomeVisit()
   const impressionsOf = useImpressions(visitId)
-  const originOf = (row: HomeRow, categoryId?: string) =>
+  const originOf = (row: CardRow, categoryId?: string) =>
     visitId === undefined
       ? undefined
-      : (_video: HomeVideo, index: number): PlayOriginState => ({
+      : (video: HomeVideo, index: number): PlayOriginState => ({
           playOrigin: {
             origin: 'home',
             visit_id: visitId,
-            row,
+            row: rowOf(row, video),
             position: index,
             category_id: categoryId,
           },
@@ -224,6 +231,11 @@ export function Home() {
     home?.new_for_you.map((video) => [video, reasonText(video.reason, video.source.name)]),
   )
 
+  const newForYouRows = new Map<HomeVideo, HomeRow>(
+    home?.new_for_you.map((video) => [video, newForYouRow(video.reason)]),
+  )
+  const newForYouRowOf = (video: HomeVideo) => newForYouRows.get(video) ?? 'new_for_you'
+
   if (!home && !error) {
     return <HomeSkeleton />
   }
@@ -238,8 +250,8 @@ export function Home() {
         error={error}
         layout="shelf"
         chips={chips}
-        onCardSeen={impressionsOf('new_for_you')}
-        linkStateOf={originOf('new_for_you')}
+        onCardSeen={impressionsOf(newForYouRowOf)}
+        linkStateOf={originOf(newForYouRowOf)}
         hideWhenEmpty
       />
       {MOOD_ROWS.map(({ mood, title, name }) => {

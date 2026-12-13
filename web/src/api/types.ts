@@ -218,6 +218,7 @@ export interface NewForYouVideo extends HomeVideo {
 
 export type HomeRow =
   | 'new_for_you'
+  | 'wildcard'
   | Mood
   | 'continue_watching'
   | 'category'
@@ -311,6 +312,8 @@ export interface VideoProgress {
   was_watched: boolean
   /** The play this report belongs to, once recorded. */
   play_id?: number
+  /** Seconds actually played during that play, seeks excluded. */
+  played_seconds?: number
 }
 
 /** Response of `POST /api/videos/:id/progress`. */
@@ -546,4 +549,41 @@ export interface VideoCategories {
   /** Whether the video's channel or playlist has AI categorization on. */
   categorization_enabled: boolean
   categories: VideoCategoryChoice[]
+}
+
+/** The home visits of one 7-day period and how many of them are hits. */
+export interface MetricsWeek {
+  starts_at: string
+  ends_at: string
+  visits: number
+  hits: number
+}
+
+export interface RowHits {
+  row: HomeRow
+  cards_seen: number
+  plays: number
+  hits: number
+}
+
+/** `position` is 0-based in the row. */
+export interface ClickedPosition {
+  row: HomeRow
+  position: number
+  plays: number
+}
+
+export interface SourceCatchUp {
+  source_name: string
+  watched: number
+  median_delay_minutes: number
+}
+
+/** Response of `GET /api/home/metrics`; `weeks` newest first. */
+export interface HomeMetrics {
+  weeks: MetricsWeek[]
+  rows: RowHits[]
+  positions: ClickedPosition[]
+  top_row: { seen: number; ignored: number }
+  catch_up: SourceCatchUp[]
 }

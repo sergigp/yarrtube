@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Routes } from 'react-router-dom'
 import { settingsRoutes } from './settingsRoutes'
-import { aPlexStatus, aPreferences, mockApi, renderWithProviders } from '@/test/helpers'
+import { aHomeMetrics, aPlexStatus, aPreferences, mockApi, renderWithProviders } from '@/test/helpers'
 import { RouteProbe } from '@/test/RouteProbe'
 
 describe('SettingsView', () => {
@@ -26,7 +26,27 @@ describe('SettingsView', () => {
       within(screen.getByRole('navigation', { name: 'Settings sections' }))
         .getAllByRole('link')
         .map((link) => link.getAttribute('aria-label')),
-    ).toEqual(['General', 'AI', 'Plex'])
+    ).toEqual(['General', 'AI', 'Plex', 'Home insights'])
+  })
+
+  it('opens home insights from the section nav', async () => {
+    mockApi({
+      'GET /api/preferences': aPreferences(),
+      'GET /api/plex': aPlexStatus(),
+      'GET /api/home/metrics?weeks=8': aHomeMetrics(),
+    })
+    renderSettings('/settings/general')
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('link', { name: 'Home insights' }))
+
+    expect(screen.getByRole('status', { name: 'Current route' })).toHaveTextContent(
+      /^\/settings\/home-insights$/,
+    )
+    expect(screen.getByRole('link', { name: 'Home insights' })).toHaveAccessibleDescription(
+      'Hit rate and trends',
+    )
+    expect(screen.getByRole('heading', { name: 'Home insights' })).toBeInTheDocument()
   })
 
   it("shows each section's status under its name", async () => {

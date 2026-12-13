@@ -21,6 +21,8 @@ pub struct RecordProgressRequest {
     pub was_watched: Option<bool>,
     #[serde(default)]
     pub play_id: Option<i64>,
+    #[serde(default)]
+    pub played_seconds: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]

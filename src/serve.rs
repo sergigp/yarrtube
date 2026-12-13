@@ -6,17 +6,17 @@ use crate::domain::services::{
     CategoryUpdater, CategoryVideoCollector, CategoryViewSearcher, ChannelAvatarRestorer,
     ChannelCreator, ChannelDeleter, ChannelPreviewer, ChannelUpdater, ChannelVideoReconciler,
     ChannelViewSearcher, ChapterFetcher, DaemonHealthSearcher, DaemonHealthSearcherApi,
-    DirectorySearcher, HomeSignalsReader, HomeVisitRecorder, InternalVideoReconciler,
-    LlmServerSearcher, MetadataGenerator, PlaylistCreator, PlaylistDeleter, PlaylistPreviewer,
-    PlaylistUpdater, PlaylistVideoReconciler, PlaylistViewSearcher, PlexEpisodeFinder,
-    PlexFolderScanner, PlexLabelSyncer, PlexLabelSyncerApi, PlexStatusSearcher, PlexSyncRequester,
-    PlexWatchSyncer, PlexWatchSyncerApi, PreferencesSearcher, PreferencesUpdater, QualityUpgrader,
-    ShowFileWriter, ShowMover, SubtitleFetcher, SubtitleReader, TagBackfiller, TagBackfillerApi,
-    TaskRunNowRequester, TaskViewSearcher, ThumbnailFetcher, VideoCategorizer,
-    VideoCategoryAssigner, VideoCategoryChoiceSearcher, VideoCategoryEditor, VideoDiscarder,
-    VideoDownloader, VideoFavoriter, VideoFileDeleter, VideoOwnerFinder, VideoPlayRecorder,
-    VideoReconciler, VideoRetrier, VideoSearcher, VideoSummarizer, VideoTagger,
-    VideoWatchStateUpdater,
+    DirectorySearcher, HomeMetricsReader, HomeSignalsReader, HomeVisitRecorder,
+    InternalVideoReconciler, LlmServerSearcher, MetadataGenerator, PlaylistCreator,
+    PlaylistDeleter, PlaylistPreviewer, PlaylistUpdater, PlaylistVideoReconciler,
+    PlaylistViewSearcher, PlexEpisodeFinder, PlexFolderScanner, PlexLabelSyncer,
+    PlexLabelSyncerApi, PlexStatusSearcher, PlexSyncRequester, PlexWatchSyncer, PlexWatchSyncerApi,
+    PreferencesSearcher, PreferencesUpdater, QualityUpgrader, ShowFileWriter, ShowMover,
+    SubtitleFetcher, SubtitleReader, TagBackfiller, TagBackfillerApi, TaskRunNowRequester,
+    TaskViewSearcher, ThumbnailFetcher, VideoCategorizer, VideoCategoryAssigner,
+    VideoCategoryChoiceSearcher, VideoCategoryEditor, VideoDiscarder, VideoDownloader,
+    VideoFavoriter, VideoFileDeleter, VideoOwnerFinder, VideoPlayRecorder, VideoReconciler,
+    VideoRetrier, VideoSearcher, VideoSummarizer, VideoTagger, VideoWatchStateUpdater,
 };
 use crate::domain::video::STAGING_DIRNAME;
 use crate::infrastructure::client::ytdlp_updater::{RealYtdlpUpdater, YtdlpUpdater, target_path};
@@ -576,20 +576,7 @@ fn api_services(
             videos_path(),
             infrastructure.clock.clone(),
         ),
-        video_searcher: VideoSearcher::new(
-            infrastructure.playlist_repository.clone(),
-            infrastructure.playlist_video_repository.clone(),
-            infrastructure.channel_repository.clone(),
-            infrastructure.channel_video_repository.clone(),
-            infrastructure.video_repository.clone(),
-            infrastructure.video_metadata_repository.clone(),
-            infrastructure.clock.clone(),
-            infrastructure.category_repository.clone(),
-            category_video_collector(infrastructure),
-            infrastructure.preferences_repository.clone(),
-            infrastructure.video_summary_repository.clone(),
-            home_signals_reader(infrastructure),
-        ),
+        video_searcher: video_searcher(infrastructure),
         task_view_searcher: TaskViewSearcher::new(
             infrastructure.task_repository.clone(),
             infrastructure.playlist_repository.clone(),
@@ -647,6 +634,14 @@ fn api_services(
             infrastructure.clock.clone(),
         ),
         video_play_recorder: video_play_recorder(infrastructure),
+        home_metrics_reader: HomeMetricsReader::new(
+            infrastructure.home_visit_repository.clone(),
+            infrastructure.home_impression_repository.clone(),
+            infrastructure.video_play_repository.clone(),
+            video_searcher(infrastructure),
+            home_signals_reader(infrastructure),
+            infrastructure.clock.clone(),
+        ),
         subtitle_reader: SubtitleReader::new(
             infrastructure.video_repository.clone(),
             video_owner_finder(infrastructure),
@@ -864,6 +859,23 @@ fn video_watch_state_updater(infrastructure: &InfrastructureContainer) -> VideoW
         infrastructure.category_repository.clone(),
         category_video_collector(infrastructure),
         video_play_recorder(infrastructure),
+    )
+}
+
+fn video_searcher(infrastructure: &InfrastructureContainer) -> VideoSearcher {
+    VideoSearcher::new(
+        infrastructure.playlist_repository.clone(),
+        infrastructure.playlist_video_repository.clone(),
+        infrastructure.channel_repository.clone(),
+        infrastructure.channel_video_repository.clone(),
+        infrastructure.video_repository.clone(),
+        infrastructure.video_metadata_repository.clone(),
+        infrastructure.clock.clone(),
+        infrastructure.category_repository.clone(),
+        category_video_collector(infrastructure),
+        infrastructure.preferences_repository.clone(),
+        infrastructure.video_summary_repository.clone(),
+        home_signals_reader(infrastructure),
     )
 }
 

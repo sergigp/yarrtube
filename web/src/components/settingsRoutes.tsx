@@ -1,5 +1,6 @@
 import { Navigate, Route } from 'react-router-dom'
 import { AiSettingsView } from './AiSettingsView'
+import { HomeInsightsView } from './HomeInsightsView'
 import { PlexSettingsView } from './PlexSettingsView'
 import { PreferencesView } from './PreferencesView'
 import { SettingsView } from './SettingsView'
@@ -15,6 +16,7 @@ export function settingsRoutes() {
       <Route path="general" element={<PreferencesView />} />
       <Route path="ai" element={<AiSettingsView />} />
       <Route path="plex" element={<PlexSettingsView />} />
+      <Route path="home-insights" element={<HomeInsightsView />} />
     </Route>,
     <Route
       key="preferences"

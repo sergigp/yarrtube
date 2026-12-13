@@ -27,6 +27,7 @@ import type {
   VideoProgress,
   HomeSpot,
   HomeVisit,
+  HomeMetrics,
   PlayOrigin,
 } from './types'
 import { parseAnnouncements } from '@/lib/announcements'
@@ -492,6 +493,10 @@ export async function fetchAnnouncements(): Promise<Announcement[]> {
     throw new Error(`announcements request failed with status ${response.status}`)
   }
   return parseAnnouncements(await response.json())
+}
+
+export function getHomeMetrics(weeks: number): Promise<HomeMetrics> {
+  return request(`/home/metrics?weeks=${weeks}`)
 }
 
 export function startHomeVisit(): Promise<HomeVisit> {

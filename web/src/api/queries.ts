@@ -44,6 +44,7 @@ import {
   restoreDiscardedPlaylistVideos,
   type UpdateChannelRequest,
   type UpdatePlaylistRequest,
+  getHomeMetrics,
 } from './client'
 import type {
   Announcement,
@@ -65,6 +66,7 @@ import type {
   Task,
   Video,
   VideoCategories,
+  HomeMetrics,
 } from './types'
 import { anyWorkInProgress } from '@/lib/libraryPolling'
 import {
@@ -91,6 +93,8 @@ function sourcesInterval(items: { work_in_progress: boolean }[] | undefined): nu
   return anyWorkInProgress(items) ? BUSY_SOURCES_INTERVAL_MS : LIBRARY_INTERVAL_MS
 }
 
+const METRICS_WEEKS = 8
+
 export const queryKeys = {
   channels: ['channels'] as const,
   playlists: ['playlists'] as const,
@@ -104,6 +108,7 @@ export const queryKeys = {
   version: ['version'] as const,
   preferences: ['preferences'] as const,
   plexStatus: ['plex'] as const,
+  homeMetrics: ['home-metrics'] as const,
   ollama: (url: string) => ['ollama', url] as const,
   anthropic: ['anthropic'] as const,
   // Outside the `['playlists']` and `['channels']` prefixes so refetching the
@@ -275,6 +280,11 @@ export function usePlexStatus(): UseQueryResult<PlexStatus, Error> {
     queryFn: fetchPlexStatus,
     refetchInterval: PLEX_STATUS_INTERVAL_MS,
   })
+}
+
+/** The home hit rate and its supporting measures over the last 8 weeks. */
+export function useHomeMetrics(): UseQueryResult<HomeMetrics, Error> {
+  return useQuery({ queryKey: queryKeys.homeMetrics, queryFn: () => getHomeMetrics(METRICS_WEEKS) })
 }
 
 /** Returns a function that makes a Plex sync due now. */

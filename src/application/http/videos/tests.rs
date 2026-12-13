@@ -28,7 +28,7 @@ use crate::domain::video::{
 use crate::domain::video_category::VideoCategories;
 use crate::domain::video_category::{Verdict, VideoCategoriesChanged};
 use crate::domain::video_metadata::VideoMetadata;
-use crate::domain::video_play::{NewVideoPlay, PlayOrigin, VideoPlay, VideoPlayId};
+use crate::domain::video_play::{NewVideoPlay, PlayOrigin, PlayedSeconds, VideoPlay, VideoPlayId};
 use crate::domain::video_summary::{SummaryText, VideoSummary};
 use crate::domain::video_tags::{Mood, TagAuthor, Topic, VideoTags};
 use crate::infrastructure::repositories::filesystem_video_file_repository::FakeVideoFileRepository;
@@ -8976,6 +8976,294 @@ async fn it_should_fail_to_record_a_home_play_if_visit_not_found() {
 }
 
 #[tokio::test]
+async fn it_should_record_a_play_of_a_watched_video_as_a_rewatch() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    SqliteVideoRepository::new(db.database())
+        .insert(
+            &video_with_duration("vid1", Some(100))
+                .mark_watched(fixed_timestamp(), WatchedVia::Manual),
+        )
+        .unwrap();
+    let recorder = video_play_recorder(db.database(), watched_timestamp());
+
+    start_play(recorder, "rec-vid1", play_request("channel"))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        plays.find(&play_id(1)).unwrap(),
+        Some(VideoPlay {
+            rewatch: true,
+            ..stored_play(PlayOrigin::Channel)
+        })
+    );
+}
+
+#[tokio::test]
+async fn it_should_record_a_play_picking_up_an_unfinished_rewatch_as_a_rewatch() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    seed_play_video(&db);
+    seed_earlier_play(&db, "rec-vid1", true, false);
+    let recorder = video_play_recorder(db.database(), watched_timestamp());
+
+    start_play(recorder, "rec-vid1", play_request("channel"))
+        .await
+        .unwrap();
+
+    assert_eq!(rewatch_of(&plays, 2), Some(true));
+}
+
+#[tokio::test]
+async fn it_should_record_a_rewatch_picked_up_on_another_copy() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    seed_play_video(&db);
+    SqliteVideoRepository::new(db.database())
+        .insert(&playlist_copy_of(&video_with_duration("vid1", Some(100))))
+        .unwrap();
+    seed_earlier_play(&db, "rec-vid1", true, false);
+    let recorder = video_play_recorder(db.database(), watched_timestamp());
+
+    start_play(recorder, "rec-vid1-playlist", play_request("playlist"))
+        .await
+        .unwrap();
+
+    assert_eq!(rewatch_of(&plays, 2), Some(true));
+}
+
+#[tokio::test]
+async fn it_should_not_record_a_rewatch_after_a_finished_one() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    seed_play_video(&db);
+    seed_earlier_play(&db, "rec-vid1", true, true);
+    let recorder = video_play_recorder(db.database(), watched_timestamp());
+
+    start_play(recorder, "rec-vid1", play_request("channel"))
+        .await
+        .unwrap();
+
+    assert_eq!(rewatch_of(&plays, 2), Some(false));
+}
+
+#[tokio::test]
+async fn it_should_not_record_a_rewatch_picking_up_an_unfinished_first_watch() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    seed_play_video(&db);
+    seed_earlier_play(&db, "rec-vid1", false, false);
+    let recorder = video_play_recorder(db.database(), watched_timestamp());
+
+    start_play(recorder, "rec-vid1", play_request("channel"))
+        .await
+        .unwrap();
+
+    assert_eq!(rewatch_of(&plays, 2), Some(false));
+}
+
+#[tokio::test]
+async fn it_should_engage_a_play_that_played_half() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    SqliteVideoRepository::new(db.database())
+        .insert(&video_with_duration("vid1", Some(1000)))
+        .unwrap();
+    seed_play(&db, 0);
+
+    record_progress(progress_updater(&db), "rec-vid1", played_report(500, 500))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        plays.find(&play_id(1)).unwrap(),
+        Some(engaged(
+            played(progressed_play(500, false), 500),
+            watched_timestamp()
+        ))
+    );
+}
+
+#[tokio::test]
+async fn it_should_engage_a_play_that_played_8_minutes() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    SqliteVideoRepository::new(db.database())
+        .insert(&video_with_duration("vid1", Some(3600)))
+        .unwrap();
+    seed_play(&db, 0);
+
+    record_progress(progress_updater(&db), "rec-vid1", played_report(480, 480))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        plays.find(&play_id(1)).unwrap(),
+        Some(engaged(
+            played(progressed_play(480, false), 480),
+            watched_timestamp()
+        ))
+    );
+}
+
+#[tokio::test]
+async fn it_should_not_engage_a_play_resumed_past_half() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    SqliteVideoRepository::new(db.database())
+        .insert(&video_with_duration("vid1", Some(1000)))
+        .unwrap();
+    seed_play(&db, 0);
+
+    record_progress(progress_updater(&db), "rec-vid1", played_report(615, 15))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        plays.find(&play_id(1)).unwrap(),
+        Some(played(progressed_play(615, false), 15))
+    );
+}
+
+#[tokio::test]
+async fn it_should_not_engage_a_play_that_sought_forward() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    SqliteVideoRepository::new(db.database())
+        .insert(&video_with_duration("vid1", Some(1000)))
+        .unwrap();
+    seed_play(&db, 0);
+
+    record_progress(progress_updater(&db), "rec-vid1", played_report(900, 20))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        plays.find(&play_id(1)).unwrap(),
+        Some(played(progressed_play(900, true), 20))
+    );
+}
+
+#[tokio::test]
+async fn it_should_not_engage_a_play_only_for_making_the_video_watched() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    SqliteVideoRepository::new(db.database())
+        .insert(&video_with_duration("vid1", Some(1000)))
+        .unwrap();
+    seed_play(&db, 880);
+
+    let response = record_progress(progress_updater(&db), "rec-vid1", played_report(905, 25)).await;
+
+    assert_eq!(response, Ok(RecordProgressResponse { watched: true }));
+    assert_eq!(
+        plays.find(&play_id(1)).unwrap(),
+        Some(played(progressed_play(905, true), 25))
+    );
+}
+
+#[tokio::test]
+async fn it_should_engage_a_play_of_unknown_duration_after_8_minutes() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    SqliteVideoRepository::new(db.database())
+        .insert(&video_with_duration("vid1", None))
+        .unwrap();
+    seed_play(&db, 0);
+
+    record_progress(progress_updater(&db), "rec-vid1", played_report(300, 300))
+        .await
+        .unwrap();
+    let after_5_minutes = plays.find(&play_id(1)).unwrap();
+    record_progress(progress_updater(&db), "rec-vid1", played_report(480, 480))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        (after_5_minutes, plays.find(&play_id(1)).unwrap()),
+        (
+            Some(played(progressed_play(300, false), 300)),
+            Some(engaged(
+                played(progressed_play(480, false), 480),
+                watched_timestamp()
+            ))
+        )
+    );
+}
+
+#[tokio::test]
+async fn it_should_keep_when_a_play_got_engaged() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    SqliteVideoRepository::new(db.database())
+        .insert(&video_with_duration("vid1", Some(1000)))
+        .unwrap();
+    seed_play(&db, 500);
+    let an_hour_ago = watched_timestamp() - chrono::Duration::hours(1);
+    plays
+        .save(&engaged(
+            played(progressed_play(500, false), 500),
+            an_hour_ago,
+        ))
+        .unwrap();
+
+    record_progress(progress_updater(&db), "rec-vid1", played_report(800, 800))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        plays.find(&play_id(1)).unwrap(),
+        Some(engaged(
+            played(progressed_play(800, false), 800),
+            an_hour_ago
+        ))
+    );
+}
+
+#[tokio::test]
+async fn it_should_keep_the_most_played_time() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    SqliteVideoRepository::new(db.database())
+        .insert(&video_with_duration("vid1", Some(1000)))
+        .unwrap();
+    seed_play(&db, 300);
+    plays
+        .save(&played(progressed_play(300, false), 300))
+        .unwrap();
+
+    record_progress(progress_updater(&db), "rec-vid1", played_report(300, 100))
+        .await
+        .unwrap();
+    record_progress(progress_updater(&db), "rec-vid1", play_report(300, 1))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        plays.find(&play_id(1)).unwrap(),
+        Some(played(progressed_play(300, false), 300))
+    );
+}
+
+#[tokio::test]
+async fn it_should_fail_to_record_progress_if_played_seconds_negative() {
+    let request = RecordProgressRequest {
+        played_seconds: Some(-1),
+        ..progress_request(30)
+    };
+
+    let response = record_progress(any_video_watch_state_updater(), "vid1", request).await;
+
+    assert_eq!(
+        response,
+        Err(ApiError::bad_request(
+            "Played seconds must not be negative (got -1)"
+        ))
+    );
+}
+
+#[tokio::test]
 async fn it_should_raise_the_play_furthest_position_on_progress() {
     let db = TestDatabase::new();
     let plays = SqliteVideoPlayRepository::new(db.database());
@@ -10974,6 +11262,7 @@ fn published_timestamp() -> DateTime<Utc> {
 fn progress_request(position_seconds: i64) -> RecordProgressRequest {
     RecordProgressRequest {
         play_id: None,
+        played_seconds: None,
         position_seconds: Some(position_seconds),
         duration_seconds: None,
         was_watched: Some(false),
@@ -11201,6 +11490,9 @@ fn stored_play(origin: PlayOrigin) -> VideoPlay {
         started_at: watched_timestamp(),
         furthest_position: PlaybackPosition::start(),
         became_watched: false,
+        played: PlayedSeconds::none(),
+        engaged_at: None,
+        rewatch: false,
     }
 }
 
@@ -11233,6 +11525,45 @@ fn play_report(position_seconds: i64, play: i64) -> RecordProgressRequest {
     }
 }
 
+/// A report at `position_seconds` of play 1, which has played `seconds`.
+fn played_report(position_seconds: i64, seconds: i64) -> RecordProgressRequest {
+    RecordProgressRequest {
+        played_seconds: Some(seconds),
+        ..play_report(position_seconds, 1)
+    }
+}
+
+fn played(play: VideoPlay, seconds: i64) -> VideoPlay {
+    VideoPlay {
+        played: PlayedSeconds::new(seconds).unwrap(),
+        ..play
+    }
+}
+
+/// Stores a play of `video_id`, a copy of `vid1`, started an hour ago.
+fn seed_earlier_play(db: &TestDatabase, video_id: &str, rewatch: bool, became_watched: bool) {
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    let play = plays
+        .insert(&NewVideoPlay {
+            video_id: VideoId::new(video_id).unwrap(),
+            youtube_id: YoutubeVideoId::new("vid1").unwrap(),
+            origin: PlayOrigin::Channel,
+            started_at: watched_timestamp() - chrono::Duration::hours(1),
+            rewatch,
+        })
+        .unwrap();
+    plays
+        .save(&VideoPlay {
+            became_watched,
+            ..play
+        })
+        .unwrap();
+}
+
+fn rewatch_of(plays: &SqliteVideoPlayRepository, id: i64) -> Option<bool> {
+    plays.find(&play_id(id)).unwrap().map(|play| play.rewatch)
+}
+
 /// Stores a channel play of `seed_play_video`'s video that got to
 /// `furthest_seconds`.
 fn seed_play(db: &TestDatabase, furthest_seconds: i64) {
@@ -11243,6 +11574,7 @@ fn seed_play(db: &TestDatabase, furthest_seconds: i64) {
             youtube_id: YoutubeVideoId::new("vid1").unwrap(),
             origin: PlayOrigin::Channel,
             started_at: watched_timestamp(),
+            rewatch: false,
         })
         .unwrap();
     plays
@@ -11258,6 +11590,13 @@ fn progressed_play(furthest_seconds: i64, became_watched: bool) -> VideoPlay {
         furthest_position: PlaybackPosition::new(furthest_seconds).unwrap(),
         became_watched,
         ..stored_play(PlayOrigin::Channel)
+    }
+}
+
+fn engaged(play: VideoPlay, at: DateTime<Utc>) -> VideoPlay {
+    VideoPlay {
+        engaged_at: Some(at),
+        ..play
     }
 }
 

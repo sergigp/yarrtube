@@ -1,6 +1,6 @@
 use crate::domain::video::{PlaybackPosition, Video, VideoId};
 use crate::domain::video_play::{
-    NewVideoPlay, PlayOrigin, RecordPlayError, VideoPlay, VideoPlayId,
+    NewVideoPlay, PlayOrigin, PlayProgress, RecordPlayError, VideoPlay,
 };
 use crate::infrastructure::repositories::sqlite_home_visit_repository::HomeVisitRepository;
 use crate::infrastructure::repositories::sqlite_video_play_repository::VideoPlayRepository;
@@ -38,8 +38,9 @@ pub trait VideoPlayRecorderApi: Send + Sync {
     /// An unknown play is ignored.
     fn record_progress(
         &self,
-        play_id: VideoPlayId,
+        progress: PlayProgress,
         position: PlaybackPosition,
+        duration_seconds: Option<i64>,
         became_watched: bool,
     ) -> Result<(), RecordPlayError>;
 }
@@ -48,28 +49,37 @@ impl VideoPlayRecorderApi for VideoPlayRecorder {
     fn start(&self, video_id: &VideoId, origin: PlayOrigin) -> Result<VideoPlay, RecordPlayError> {
         let video = self.find_video(video_id)?;
         self.ensure_visit_exists(&origin)?;
+        let rewatch = self.is_rewatch(&video)?;
         self.video_play_repository
             .insert(&NewVideoPlay {
                 video_id: video.id,
                 youtube_id: video.youtube_id,
                 origin,
                 started_at: self.clock.now(),
+                rewatch,
             })
             .map_err(RecordPlayError::Repository)
     }
 
     fn record_progress(
         &self,
-        play_id: VideoPlayId,
+        progress: PlayProgress,
         position: PlaybackPosition,
+        duration_seconds: Option<i64>,
         became_watched: bool,
     ) -> Result<(), RecordPlayError> {
         self.video_play_repository
-            .find(&play_id)
+            .find(&progress.play_id)
             .map_err(RecordPlayError::Repository)?
             .map_or(Ok(()), |play| {
                 self.video_play_repository
-                    .save(&play.record_progress(position, became_watched))
+                    .save(&play.record_progress(
+                        position,
+                        progress.played,
+                        duration_seconds,
+                        became_watched,
+                        self.clock.now(),
+                    ))
                     .map_err(RecordPlayError::Repository)
             })
     }
@@ -81,6 +91,19 @@ impl VideoPlayRecorder {
             .find(video_id)
             .map_err(RecordPlayError::Repository)?
             .ok_or_else(|| RecordPlayError::VideoNotFound(video_id.clone()))
+    }
+
+    /// The video is watched, or the latest play of its YouTube video left a
+    /// rewatch unfinished.
+    fn is_rewatch(&self, video: &Video) -> Result<bool, RecordPlayError> {
+        if video.watch.is_watched() {
+            return Ok(true);
+        }
+        Ok(self
+            .video_play_repository
+            .find_latest_of(&video.youtube_id)
+            .map_err(RecordPlayError::Repository)?
+            .is_some_and(|play| play.leaves_a_rewatch_unfinished()))
     }
 
     fn ensure_visit_exists(&self, origin: &PlayOrigin) -> Result<(), RecordPlayError> {

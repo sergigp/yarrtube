@@ -15,6 +15,8 @@ import type {
   ChannelListItem,
   CreatedCategory,
   HomeCategorySection,
+  HomeMetrics,
+  MetricsWeek,
   HomeVideo,
   MoodVideo,
   NewForYouVideo,
@@ -130,6 +132,8 @@ export function renderWithProviders(
   )
   return { ...render(ui, { wrapper }), queryClient }
 }
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
 let uniqueId = 0
 
@@ -423,6 +427,29 @@ export function aPreferences(overrides: Partial<Preferences> = {}): Preferences 
     anthropic_categorization_effort: 'low',
     plex_playlist_watched: 'keep',
     plex_playlist_order: 'newest_first',
+    ...overrides,
+  }
+}
+
+/** A week with no visits; `weeksAgo` 0 is the one ending 2026-11-10. */
+export function aMetricsWeek(weeksAgo = 0, overrides: Partial<MetricsWeek> = {}): MetricsWeek {
+  const endsAt = Date.parse('2026-11-10T12:00:00Z') - weeksAgo * WEEK_MS
+  return {
+    starts_at: new Date(endsAt - WEEK_MS).toISOString(),
+    ends_at: new Date(endsAt).toISOString(),
+    visits: 0,
+    hits: 0,
+    ...overrides,
+  }
+}
+
+export function aHomeMetrics(overrides: Partial<HomeMetrics> = {}): HomeMetrics {
+  return {
+    weeks: Array.from({ length: 8 }, (_, weeksAgo) => aMetricsWeek(weeksAgo)),
+    rows: [],
+    positions: [],
+    top_row: { seen: 0, ignored: 0 },
+    catch_up: [],
     ...overrides,
   }
 }

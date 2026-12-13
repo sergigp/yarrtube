@@ -9,4 +9,7 @@ pub struct NewVideoPlay {
     pub youtube_id: YoutubeVideoId,
     pub origin: PlayOrigin,
     pub started_at: DateTime<Utc>,
+    /// The video was watched when the play started, or it picks up an
+    /// unfinished rewatch.
+    pub rewatch: bool,
 }

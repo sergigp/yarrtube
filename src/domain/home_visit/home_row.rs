@@ -5,6 +5,7 @@ use crate::domain::shared::ValidationError;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HomeRow {
     NewForYou,
+    Wildcard,
     ContinueWatching,
     Category(CategoryId),
     QuickWatches,
@@ -18,6 +19,7 @@ impl HomeRow {
     pub fn new(row: &str, category_id: Option<CategoryId>) -> Result<Self, ValidationError> {
         match row {
             "new_for_you" => Ok(Self::NewForYou),
+            "wildcard" => Ok(Self::Wildcard),
             "continue_watching" => Ok(Self::ContinueWatching),
             "category" => category_id.map(Self::Category).ok_or_else(|| {
                 ValidationError("category_id is required for the category row".to_string())
@@ -27,7 +29,7 @@ impl HomeRow {
             "listen" => Ok(Self::Listen),
             "focus" => Ok(Self::Focus),
             other => Err(ValidationError(format!(
-                "Row must be one of new_for_you, listen, focus, continue_watching, category, quick_watches or latest (got \"{other}\")"
+                "Row must be one of new_for_you, wildcard, listen, focus, continue_watching, category, quick_watches or latest (got \"{other}\")"
             ))),
         }
     }
@@ -35,6 +37,7 @@ impl HomeRow {
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::NewForYou => "new_for_you",
+            Self::Wildcard => "wildcard",
             Self::ContinueWatching => "continue_watching",
             Self::Category(_) => "category",
             Self::QuickWatches => "quick_watches",
@@ -48,6 +51,7 @@ impl HomeRow {
         match self {
             Self::Category(id) => Some(id),
             Self::NewForYou
+            | Self::Wildcard
             | Self::ContinueWatching
             | Self::QuickWatches
             | Self::Latest
@@ -66,6 +70,7 @@ mod tests {
         assert_eq!(
             [
                 "new_for_you",
+                "wildcard",
                 "continue_watching",
                 "quick_watches",
                 "latest",
@@ -75,6 +80,7 @@ mod tests {
             .map(|row| HomeRow::new(row, None)),
             [
                 Ok(HomeRow::NewForYou),
+                Ok(HomeRow::Wildcard),
                 Ok(HomeRow::ContinueWatching),
                 Ok(HomeRow::QuickWatches),
                 Ok(HomeRow::Latest),
@@ -109,7 +115,7 @@ mod tests {
         assert_eq!(
             HomeRow::new("sidebar", None),
             Err(ValidationError(
-                "Row must be one of new_for_you, listen, focus, continue_watching, category, quick_watches or latest (got \"sidebar\")".into()
+                "Row must be one of new_for_you, wildcard, listen, focus, continue_watching, category, quick_watches or latest (got \"sidebar\")".into()
             ))
         );
     }

@@ -898,6 +898,25 @@ describe('Home visits and impressions', () => {
     expect(screen.getByText('Good for listening')).toBeInTheDocument()
   })
 
+  it('records the wildcard card with the wildcard row', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const fetch = mockImpressions({
+      new_for_you: [
+        aNewForYouVideo(),
+        aNewForYouVideo(),
+        aNewForYouVideo({ id: 'v1', title: 'Surprise', reason: { kind: 'wildcard' } }),
+      ],
+    })
+    renderWithProviders(<Home />)
+
+    showElement(await cardOf('Surprise'))
+    await pass(1000)
+
+    expect(requestsTo(fetch, IMPRESSIONS)).toEqual([
+      { video_id: 'v1', row: 'wildcard', position: 2 },
+    ])
+  })
+
   it('records a mood card impression with its row', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const fetch = mockImpressions({ listen: [aMoodVideo({ id: 'v1', title: 'Long Talk' })] })

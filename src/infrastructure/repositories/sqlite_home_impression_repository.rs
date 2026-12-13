@@ -150,6 +150,16 @@ mod tests {
     }
 
     #[test]
+    fn it_should_round_trip_a_wildcard_impression() {
+        let (_db, repository) = repo();
+        let seen = impression(1, "vid1", HomeRow::Wildcard, 1);
+
+        repository.insert(&seen).unwrap();
+
+        assert_eq!(repository.list_seen_since(time(0)).unwrap(), [seen]);
+    }
+
+    #[test]
     fn it_should_list_impressions_seen_since() {
         let (_db, repository) = repo();
         repository

@@ -68,6 +68,11 @@ that keeps failing backs off for up to a day between attempts and ends up
 `FAILED` until the user retries it (see
 [`video-retries`](../openspec/specs/video-retries/spec.md)).
 
+The home insights have no queue nor table of their own: `HomeMetricsReader`
+computes the `home_metrics` domain types on request from the recorded home
+signals (visits, cards seen and plays), behind `GET /api/home/metrics` (see
+[Home insights](HOME.md#home-insights)).
+
 The code is split into three layers (`application`, `domain`,
 `infrastructure`); its conventions are in the
 [Rust Architect skill](../.claude/skills/rust-architect/SKILL.md).

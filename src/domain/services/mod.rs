@@ -15,6 +15,7 @@ pub mod channel_view_searcher;
 pub mod chapter_fetcher;
 pub mod daemon_health_searcher;
 pub mod directory_searcher;
+pub mod home_metrics_reader;
 pub mod home_signals_reader;
 pub mod home_visit_recorder;
 pub mod internal_video_reconciler;
@@ -78,6 +79,7 @@ pub use channel_view_searcher::{ChannelViewSearcher, ChannelViewSearcherApi};
 pub use chapter_fetcher::{ChapterFetcher, ChapterFetcherApi};
 pub use daemon_health_searcher::{DaemonHealthSearcher, DaemonHealthSearcherApi};
 pub use directory_searcher::{DirectorySearcher, DirectorySearcherApi};
+pub use home_metrics_reader::{HomeMetricsReader, HomeMetricsReaderApi};
 pub use home_signals_reader::{HomeSignalsReader, HomeSignalsReaderApi};
 pub use home_visit_recorder::{HomeVisitRecorder, HomeVisitRecorderApi};
 pub use internal_video_reconciler::{

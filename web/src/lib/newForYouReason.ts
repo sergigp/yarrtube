@@ -1,4 +1,4 @@
-import type { NewForYouReason } from '@/api/types'
+import type { HomeRow, NewForYouReason } from '@/api/types'
 
 /** The line a "New for you" card explains itself with. */
 export function reasonText(reason: NewForYouReason, sourceName: string): string {
@@ -10,4 +10,9 @@ export function reasonText(reason: NewForYouReason, sourceName: string): string 
     case 'wildcard':
       return 'Something different'
   }
+}
+
+/** The row a "New for you" card records its impressions and plays with. */
+export function newForYouRow(reason: NewForYouReason): HomeRow {
+  return reason.kind === 'wildcard' ? 'wildcard' : 'new_for_you'
 }
