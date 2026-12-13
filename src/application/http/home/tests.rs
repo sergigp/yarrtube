@@ -948,7 +948,7 @@ fn seed_play(db: &TestDatabase, play: NewVideoPlay, half_after: Option<Duration>
     let stored = plays.insert(&play).unwrap();
     plays
         .save(&VideoPlay {
-            half_watched_at: half_after.map(|after| stored.started_at + after),
+            engaged_at: half_after.map(|after| stored.started_at + after),
             ..stored
         })
         .unwrap();

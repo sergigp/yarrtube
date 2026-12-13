@@ -8,6 +8,6 @@ pub fn is_home_hit(play: &VideoPlay) -> bool {
     play.origin.home_spot().is_some()
         && !play.rewatch
         && play
-            .half_watched_at
+            .engaged_at
             .is_some_and(|at| at - play.started_at <= HIT_WITHIN)
 }

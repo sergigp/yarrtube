@@ -22,7 +22,9 @@ use crate::domain::video::{
     VideoDuration, VideoId, VideoSearchText, WebVtt,
 };
 use crate::domain::video_category::EditVideoCategoriesError;
-use crate::domain::video_play::{PlayOrigin, RecordPlayError, VideoPlayId};
+use crate::domain::video_play::{
+    PlayOrigin, PlayProgress, PlayedSeconds, RecordPlayError, VideoPlayId,
+};
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -128,7 +130,15 @@ pub async fn record_video_progress(
     let was_watched = required(request.was_watched, MISSING_WAS_WATCHED)?;
 
     // A play_id that can name no play is ignored, like an unknown one.
-    let play = request.play_id.and_then(|id| VideoPlayId::new(id).ok());
+    let played = request
+        .played_seconds
+        .map(PlayedSeconds::new)
+        .transpose()?
+        .unwrap_or(PlayedSeconds::none());
+    let play = request
+        .play_id
+        .and_then(|id| VideoPlayId::new(id).ok())
+        .map(|play_id| PlayProgress { play_id, played });
 
     let watched = run_blocking(move || {
         video_watch_state_updater.update(&id, position, reported_duration, was_watched, play)

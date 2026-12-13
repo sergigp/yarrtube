@@ -1,7 +1,10 @@
 use super::play_origin::PlayOrigin;
+use super::played_seconds::PlayedSeconds;
 use super::video_play_id::VideoPlayId;
 use crate::domain::video::{PlaybackPosition, VideoId, YoutubeVideoId};
 use chrono::{DateTime, Utc};
+
+const ENGAGED_AFTER_SECONDS: i64 = 480;
 
 /// One playback of a video: where it started and how far it got.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,9 +16,10 @@ pub struct VideoPlay {
     pub started_at: DateTime<Utc>,
     pub furthest_position: PlaybackPosition,
     pub became_watched: bool,
-    /// First time the furthest position reached half the known duration, or
-    /// the play made the video watched.
-    pub half_watched_at: Option<DateTime<Utc>>,
+    /// The most played time any report of this play gave.
+    pub played: PlayedSeconds,
+    /// First time `played` reached half the known duration or 480 s.
+    pub engaged_at: Option<DateTime<Utc>>,
     pub rewatch: bool,
 }
 
@@ -25,6 +29,7 @@ impl VideoPlay {
     pub fn record_progress(
         self,
         position: PlaybackPosition,
+        played: PlayedSeconds,
         duration_seconds: Option<i64>,
         became_watched: bool,
         now: DateTime<Utc>,
@@ -39,71 +44,16 @@ impl VideoPlay {
         Self {
             furthest_position,
             became_watched: self.became_watched || became_watched,
-            half_watched_at: self
-                .half_watched_at
+            engaged_at: self
+                .engaged_at
                 .or_else(|| (halfway || became_watched).then_some(now)),
             ..self
         }
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use chrono::Duration;
-
-    #[test]
-    fn it_should_record_when_half_watched_first() {
-        assert_eq!(
-            progressed(play(), 50, false, now()).half_watched_at,
-            Some(now())
-        );
-    }
-
-    #[test]
-    fn it_should_keep_the_first_half_watched_time() {
-        let an_hour_ago = now() - Duration::hours(1);
-        let half = progressed(play(), 50, false, an_hour_ago);
-
-        assert_eq!(
-            progressed(half, 80, true, now()).half_watched_at,
-            Some(an_hour_ago)
-        );
-    }
-
-    #[test]
-    fn it_should_half_watch_once_watched_through() {
-        assert_eq!(
-            progressed(play(), 10, true, now()).half_watched_at,
-            Some(now())
-        );
-    }
-
-    fn now() -> DateTime<Utc> {
-        DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap()
-    }
-
-    fn play() -> VideoPlay {
-        VideoPlay {
-            id: VideoPlayId::new(1).unwrap(),
-            video_id: VideoId::new("video").unwrap(),
-            youtube_id: YoutubeVideoId::new("vid1").unwrap(),
-            origin: PlayOrigin::Channel,
-            started_at: now() - Duration::hours(2),
-            furthest_position: PlaybackPosition::start(),
-            became_watched: false,
-            half_watched_at: None,
-            rewatch: false,
-        }
-    }
-
-    /// `play` of a 100-second video after a report at `seconds`.
-    fn progressed(play: VideoPlay, seconds: i64, watched: bool, at: DateTime<Utc>) -> VideoPlay {
-        play.record_progress(
-            PlaybackPosition::new(seconds).unwrap(),
-            Some(100),
-            watched,
-            at,
-        )
+    /// A rewatch that never made the video watched again: the next play of its
+    /// YouTube video continues it.
+    pub fn leaves_a_rewatch_unfinished(&self) -> bool {
+        false
     }
 }

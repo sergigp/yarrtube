@@ -15,7 +15,12 @@ afterEach(() => {
  * A `<video>` element with the playback properties jsdom leaves
  * unimplemented made controllable.
  */
-function fakeVideoElement({ currentTime = 0, duration = 300, paused = true } = {}) {
+function fakeVideoElement({
+  currentTime = 0,
+  duration = 300,
+  paused = true,
+  played = [] as [number, number][],
+} = {}) {
   const element = document.createElement('video')
   const state = { currentTime, duration, paused }
   Object.defineProperties(element, {
@@ -28,6 +33,7 @@ function fakeVideoElement({ currentTime = 0, duration = 300, paused = true } = {
     },
     duration: { get: () => state.duration, configurable: true },
     paused: { get: () => state.paused, configurable: true },
+    played: { get: () => timeRanges(played), configurable: true },
     readyState: { get: () => HTMLMediaElement.HAVE_METADATA, configurable: true },
   })
   element.pause = () => {
@@ -37,6 +43,14 @@ function fakeVideoElement({ currentTime = 0, duration = 300, paused = true } = {
     }
   }
   return element
+}
+
+function timeRanges(ranges: [number, number][]): TimeRanges {
+  return {
+    length: ranges.length,
+    start: (index: number) => ranges[index]![0],
+    end: (index: number) => ranges[index]![1],
+  }
 }
 
 /**

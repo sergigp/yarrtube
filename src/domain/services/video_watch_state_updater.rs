@@ -10,7 +10,7 @@ use crate::domain::video::{
     PlaybackPosition, UpdateWatchStateError, Video, VideoDuration, VideoId, WatchProgress,
     WatchedVia, YoutubeVideoId,
 };
-use crate::domain::video_play::VideoPlayId;
+use crate::domain::video_play::PlayProgress;
 use crate::infrastructure::repositories::sqlite_category_repository::CategoryRepository;
 use crate::infrastructure::repositories::sqlite_channel_repository::ChannelRepository;
 use crate::infrastructure::repositories::sqlite_channel_video_repository::ChannelVideoRepository;
@@ -77,7 +77,7 @@ pub trait VideoWatchStateUpdaterApi: Send + Sync {
         position: PlaybackPosition,
         reported_duration: Option<VideoDuration>,
         was_watched: bool,
-        play: Option<VideoPlayId>,
+        play: Option<PlayProgress>,
     ) -> Result<bool, UpdateWatchStateError>;
     /// Marks the stored video `id` and every other unwatched copy of its
     /// YouTube video watched, if any copy is `Downloaded`. An already watched
@@ -110,7 +110,7 @@ impl VideoWatchStateUpdaterApi for VideoWatchStateUpdater {
         position: PlaybackPosition,
         reported_duration: Option<VideoDuration>,
         was_watched: bool,
-        play: Option<VideoPlayId>,
+        play: Option<PlayProgress>,
     ) -> Result<bool, UpdateWatchStateError> {
         let copies = self.find_copies(id)?;
         let watched_before = copies.iter().any(|copy| copy.watch.is_watched());
@@ -221,7 +221,7 @@ impl VideoWatchStateUpdater {
 
     fn record_play_progress(
         &self,
-        play: VideoPlayId,
+        play: PlayProgress,
         position: PlaybackPosition,
         duration_seconds: Option<i64>,
         became_watched: bool,

@@ -1,6 +1,6 @@
 use crate::domain::video::{PlaybackPosition, Video, VideoId};
 use crate::domain::video_play::{
-    NewVideoPlay, PlayOrigin, RecordPlayError, VideoPlay, VideoPlayId,
+    NewVideoPlay, PlayOrigin, PlayProgress, RecordPlayError, VideoPlay,
 };
 use crate::infrastructure::repositories::sqlite_home_visit_repository::HomeVisitRepository;
 use crate::infrastructure::repositories::sqlite_video_play_repository::VideoPlayRepository;
@@ -38,7 +38,7 @@ pub trait VideoPlayRecorderApi: Send + Sync {
     /// An unknown play is ignored.
     fn record_progress(
         &self,
-        play_id: VideoPlayId,
+        progress: PlayProgress,
         position: PlaybackPosition,
         duration_seconds: Option<i64>,
         became_watched: bool,
@@ -63,18 +63,19 @@ impl VideoPlayRecorderApi for VideoPlayRecorder {
 
     fn record_progress(
         &self,
-        play_id: VideoPlayId,
+        progress: PlayProgress,
         position: PlaybackPosition,
         duration_seconds: Option<i64>,
         became_watched: bool,
     ) -> Result<(), RecordPlayError> {
         self.video_play_repository
-            .find(&play_id)
+            .find(&progress.play_id)
             .map_err(RecordPlayError::Repository)?
             .map_or(Ok(()), |play| {
                 self.video_play_repository
                     .save(&play.record_progress(
                         position,
+                        progress.played,
                         duration_seconds,
                         became_watched,
                         self.clock.now(),

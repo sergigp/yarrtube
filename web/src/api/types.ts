@@ -312,6 +312,8 @@ export interface VideoProgress {
   was_watched: boolean
   /** The play this report belongs to, once recorded. */
   play_id?: number
+  /** Seconds actually played during that play, seeks excluded. */
+  played_seconds?: number
 }
 
 /** Response of `POST /api/videos/:id/progress`. */

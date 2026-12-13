@@ -28,7 +28,7 @@ use crate::domain::video::{
 use crate::domain::video_category::VideoCategories;
 use crate::domain::video_category::{Verdict, VideoCategoriesChanged};
 use crate::domain::video_metadata::VideoMetadata;
-use crate::domain::video_play::{NewVideoPlay, PlayOrigin, VideoPlay, VideoPlayId};
+use crate::domain::video_play::{NewVideoPlay, PlayOrigin, PlayedSeconds, VideoPlay, VideoPlayId};
 use crate::domain::video_summary::{SummaryText, VideoSummary};
 use crate::domain::video_tags::{Mood, TagAuthor, Topic, VideoTags};
 use crate::infrastructure::repositories::filesystem_video_file_repository::FakeVideoFileRepository;
@@ -9015,10 +9015,7 @@ async fn it_should_record_when_a_play_got_half_watched() {
 
     assert_eq!(
         plays.find(&play_id(1)).unwrap(),
-        Some(half_watched(
-            progressed_play(500, false),
-            watched_timestamp()
-        ))
+        Some(engaged(progressed_play(500, false), watched_timestamp()))
     );
 }
 
@@ -9032,7 +9029,7 @@ async fn it_should_keep_when_a_play_got_half_watched() {
     seed_play(&db, 500);
     let an_hour_ago = watched_timestamp() - chrono::Duration::hours(1);
     plays
-        .save(&half_watched(progressed_play(500, false), an_hour_ago))
+        .save(&engaged(progressed_play(500, false), an_hour_ago))
         .unwrap();
 
     record_progress(progress_updater(&db), "rec-vid1", play_report(800, 1))
@@ -9041,7 +9038,7 @@ async fn it_should_keep_when_a_play_got_half_watched() {
 
     assert_eq!(
         plays.find(&play_id(1)).unwrap(),
-        Some(half_watched(progressed_play(800, false), an_hour_ago))
+        Some(engaged(progressed_play(800, false), an_hour_ago))
     );
 }
 
@@ -9080,10 +9077,7 @@ async fn it_should_raise_the_play_furthest_position_on_progress() {
 
     assert_eq!(
         plays.find(&play_id(1)).unwrap(),
-        Some(half_watched(
-            progressed_play(75, false),
-            watched_timestamp()
-        ))
+        Some(engaged(progressed_play(75, false), watched_timestamp()))
     );
 }
 
@@ -9100,10 +9094,7 @@ async fn it_should_keep_the_play_furthest_position_if_seeking_back() {
 
     assert_eq!(
         plays.find(&play_id(1)).unwrap(),
-        Some(half_watched(
-            progressed_play(60, false),
-            watched_timestamp()
-        ))
+        Some(engaged(progressed_play(60, false), watched_timestamp()))
     );
 }
 
@@ -9119,7 +9110,7 @@ async fn it_should_count_a_play_watched_if_progress_crosses_90_percent() {
     assert_eq!(response, Ok(RecordProgressResponse { watched: true }));
     assert_eq!(
         plays.find(&play_id(1)).unwrap(),
-        Some(half_watched(progressed_play(95, true), watched_timestamp()))
+        Some(engaged(progressed_play(95, true), watched_timestamp()))
     );
 }
 
@@ -11069,6 +11060,7 @@ fn published_timestamp() -> DateTime<Utc> {
 fn progress_request(position_seconds: i64) -> RecordProgressRequest {
     RecordProgressRequest {
         play_id: None,
+        played_seconds: None,
         position_seconds: Some(position_seconds),
         duration_seconds: None,
         was_watched: Some(false),
@@ -11296,7 +11288,8 @@ fn stored_play(origin: PlayOrigin) -> VideoPlay {
         started_at: watched_timestamp(),
         furthest_position: PlaybackPosition::start(),
         became_watched: false,
-        half_watched_at: None,
+        played: PlayedSeconds::none(),
+        engaged_at: None,
         rewatch: false,
     }
 }
@@ -11359,9 +11352,9 @@ fn progressed_play(furthest_seconds: i64, became_watched: bool) -> VideoPlay {
     }
 }
 
-fn half_watched(play: VideoPlay, at: DateTime<Utc>) -> VideoPlay {
+fn engaged(play: VideoPlay, at: DateTime<Utc>) -> VideoPlay {
     VideoPlay {
-        half_watched_at: Some(at),
+        engaged_at: Some(at),
         ..play
     }
 }

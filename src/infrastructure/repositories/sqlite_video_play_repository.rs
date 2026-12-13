@@ -1,7 +1,7 @@
 use crate::domain::category::CategoryId;
 use crate::domain::home_visit::{HomeRow, HomeSpot, HomeVisitId, RowPosition};
 use crate::domain::video::{PlaybackPosition, VideoId, YoutubeVideoId};
-use crate::domain::video_play::{NewVideoPlay, PlayOrigin, VideoPlay, VideoPlayId};
+use crate::domain::video_play::{NewVideoPlay, PlayOrigin, PlayedSeconds, VideoPlay, VideoPlayId};
 use crate::infrastructure::shared::sqlite_connection::Database;
 use anyhow::Context;
 use chrono::{DateTime, Utc};
@@ -20,7 +20,8 @@ struct PlayRow {
     position: Option<i64>,
     furthest_position_seconds: i64,
     became_watched: bool,
-    half_watched_at: Option<String>,
+    played_seconds: i64,
+    engaged_at: Option<String>,
     rewatch: bool,
 }
 
@@ -32,6 +33,9 @@ pub trait VideoPlayRepository: Send + Sync {
     fn save(&self, play: &VideoPlay) -> anyhow::Result<()>;
     fn delete_started_before(&self, cutoff: DateTime<Utc>) -> anyhow::Result<()>;
     fn list_started_since(&self, since: DateTime<Utc>) -> anyhow::Result<Vec<VideoPlay>>;
+    /// The play of this YouTube video started last (highest id among equal
+    /// starts).
+    fn find_latest_of(&self, youtube_id: &YoutubeVideoId) -> anyhow::Result<Option<VideoPlay>>;
 }
 
 pub struct SqliteVideoPlayRepository {
@@ -76,7 +80,8 @@ impl VideoPlayRepository for SqliteVideoPlayRepository {
             started_at: play.started_at,
             furthest_position: PlaybackPosition::start(),
             became_watched: false,
-            half_watched_at: None,
+            played: PlayedSeconds::none(),
+            engaged_at: None,
             rewatch: play.rewatch,
         })
     }
@@ -86,7 +91,7 @@ impl VideoPlayRepository for SqliteVideoPlayRepository {
         conn.query_row(
             "SELECT id, video_id, youtube_id, started_at, origin, visit_id, row_kind,
                     category_id, position, furthest_position_seconds, became_watched,
-                    half_watched_at, rewatch
+                    played_seconds, engaged_at, rewatch
              FROM video_plays WHERE id = ?1",
             params![id.value()],
             Self::read_row,
@@ -102,13 +107,14 @@ impl VideoPlayRepository for SqliteVideoPlayRepository {
             .write()?
             .execute(
                 "UPDATE video_plays
-                 SET furthest_position_seconds = ?2, became_watched = ?3, half_watched_at = ?4
+                 SET furthest_position_seconds = ?2, became_watched = ?3, engaged_at = ?4, played_seconds = ?5
                  WHERE id = ?1",
                 params![
                     play.id.value(),
                     play.furthest_position.seconds(),
                     play.became_watched,
-                    play.half_watched_at.map(|at| at.to_rfc3339()),
+                    play.engaged_at.map(|at| at.to_rfc3339()),
+                    play.played.seconds(),
                 ],
             )
             .context("failed to save video play")?;
@@ -132,7 +138,7 @@ impl VideoPlayRepository for SqliteVideoPlayRepository {
             .prepare(
                 "SELECT id, video_id, youtube_id, started_at, origin, visit_id, row_kind,
                         category_id, position, furthest_position_seconds, became_watched,
-                        half_watched_at, rewatch
+                        played_seconds, engaged_at, rewatch
                  FROM video_plays WHERE started_at >= ?1 ORDER BY id",
             )
             .context("failed to prepare list video plays")?;
@@ -143,6 +149,10 @@ impl VideoPlayRepository for SqliteVideoPlayRepository {
             .into_iter()
             .map(Self::row_to_play)
             .collect()
+    }
+
+    fn find_latest_of(&self, _youtube_id: &YoutubeVideoId) -> anyhow::Result<Option<VideoPlay>> {
+        Ok(None)
     }
 }
 
@@ -160,8 +170,9 @@ impl SqliteVideoPlayRepository {
             position: row.get(8)?,
             furthest_position_seconds: row.get(9)?,
             became_watched: row.get(10)?,
-            half_watched_at: row.get(11)?,
-            rewatch: row.get(12)?,
+            played_seconds: row.get(11)?,
+            engaged_at: row.get(12)?,
+            rewatch: row.get(13)?,
         })
     }
 
@@ -182,8 +193,9 @@ impl SqliteVideoPlayRepository {
             started_at: DateTime::parse_from_rfc3339(&row.started_at)?.with_timezone(&Utc),
             furthest_position: PlaybackPosition::new(row.furthest_position_seconds)?,
             became_watched: row.became_watched,
-            half_watched_at: row
-                .half_watched_at
+            played: PlayedSeconds::new(row.played_seconds)?,
+            engaged_at: row
+                .engaged_at
                 .map(|at| DateTime::parse_from_rfc3339(&at))
                 .transpose()?
                 .map(|at| at.with_timezone(&Utc)),
@@ -230,7 +242,13 @@ mod tests {
         let play = repository
             .insert(&new_play(PlayOrigin::Search, 1))
             .unwrap()
-            .record_progress(PlaybackPosition::new(90).unwrap(), None, true, time(2));
+            .record_progress(
+                PlaybackPosition::new(90).unwrap(),
+                PlayedSeconds::new(60).unwrap(),
+                None,
+                true,
+                time(2),
+            );
 
         repository.save(&play).unwrap();
 
@@ -245,7 +263,7 @@ mod tests {
             ..new_play(PlayOrigin::Search, 1)
         };
         let play = VideoPlay {
-            half_watched_at: Some(time(90)),
+            engaged_at: Some(time(90)),
             ..repository.insert(&new).unwrap()
         };
 
