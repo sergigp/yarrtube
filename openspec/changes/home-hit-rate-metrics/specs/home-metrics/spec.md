@@ -20,30 +20,46 @@ The daemon SHALL provide `GET /api/home/metrics` taking an optional `weeks` (an 
 - **THEN** the daemon responds with HTTP status 400
 
 ### Requirement: Home Hits
-A play started from a home card SHALL count as a hit when its video was not already watched when it started, and it reached half the video's duration or made the video watched through playback within 12 hours of starting. A home visit SHALL be a hit when at least one play started from its cards is a hit. A video only marked watched, by hand or in bulk, SHALL NOT make a hit.
+A play started from a home card SHALL count as a hit when it is not a rewatch (as "Record A Play" defines it) and it got engaged, having played at least half of its video's duration or 8 minutes during that play, within 12 hours of starting. A home visit SHALL be a hit when at least one play started from its cards is a hit. A video only marked watched, by hand or in bulk, SHALL NOT make a hit, and neither SHALL a play that only resumes a video past its half or up to watched.
 
 #### Scenario: Played past half
-- **WHEN** a play started from a card of visit 1 reaches half of its video's duration 10 minutes after starting
+- **WHEN** a play started from a card of visit 1 plays half of its video's duration 10 minutes after starting
+- **THEN** visit 1 is a hit
+
+#### Scenario: Eight minutes of a long video
+- **WHEN** a play started from a card of visit 1, of a 60-minute video, plays 8 minutes of it
 - **THEN** visit 1 is a hit
 
 #### Scenario: Opened and marked watched by hand
 - **WHEN** a play started from a card of visit 1 stops at 20% and the video is then marked watched by hand
 - **THEN** visit 1 is not a hit
 
+#### Scenario: Resumed past half
+- **WHEN** a play started from a "Continue watching" card of visit 1 resumes a 1000-second video at 600 seconds and plays 15 seconds
+- **THEN** visit 1 is not a hit
+
+#### Scenario: Resumed up to watched
+- **WHEN** a play started from a card of visit 1 resumes a 1000-second video at 880 seconds and plays it to its end, making it watched
+- **THEN** visit 1 is not a hit
+
 #### Scenario: Watched past the visit
-- **WHEN** a play started from a card of visit 1 reaches half of its duration 5 hours after starting, long after visit 1's last home view
+- **WHEN** a play started from a card of visit 1 gets engaged 5 hours after starting, long after visit 1's last home view
 - **THEN** visit 1 is a hit
 
 #### Scenario: Past the limit
-- **WHEN** a play started from a card of visit 1 reaches half of its duration 13 hours after starting
+- **WHEN** a play started from a card of visit 1 gets engaged 13 hours after starting
 - **THEN** visit 1 is not a hit
 
 #### Scenario: Rewatch
 - **WHEN** a play started from a card of visit 1, of a video already watched, plays to its end
 - **THEN** visit 1 is not a hit
 
+#### Scenario: Rewatch finished in a second sitting
+- **WHEN** a rewatch of a video stopped at 30%, and a later play of it started from a card of visit 1 plays half of it
+- **THEN** visit 1 is not a hit
+
 #### Scenario: Play from elsewhere
-- **WHEN** a play started from a channel page reaches half of its duration during visit 1
+- **WHEN** a play started from a channel page plays half of its video during visit 1
 - **THEN** visit 1 is not a hit
 
 ### Requirement: Weekly Hit Counts

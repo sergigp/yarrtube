@@ -31,6 +31,45 @@ The application SHALL have a Settings page with the sections "General", "AI", "P
 - **WHEN** Plex isn't configured and AI is off
 - **THEN** the nav shows "Off" under "AI" and "Not set up" under "Plex"
 
+### Requirement: Play Origin
+When playback of a selected video first starts, the web UI SHALL send `POST /api/videos/{id}/plays` with its origin, and SHALL send that play's id with every progress report of it, beacons included, together with `played_seconds`: the seconds of the video the player has actually played since the video was loaded, its played ranges summed and rounded down, so seeking adds nothing. The origin is `home` (with the card's visit, row and position) from a home card, `search` from the search dialog, `queue` when picked while another video was selected on the same page, otherwise the page: `channel`, `playlist`, `category` or `favorites`.
+
+#### Scenario: Play from a home card
+- **WHEN** a user opens the first "New for you" card of visit 3 and the video starts playing
+- **THEN** the web UI sends a play with origin `home`, visit 3, row `new_for_you` and position 0
+
+#### Scenario: Play from a channel page
+- **WHEN** a user opens a channel's view and picks one of its videos, which starts playing
+- **THEN** the web UI sends a play with origin `channel`
+
+#### Scenario: Play from the queue
+- **WHEN** a video is playing on a playlist's view and the user picks another one from "Up next"
+- **THEN** the web UI sends a play of the new video with origin `queue`
+
+#### Scenario: Play from search
+- **WHEN** a user picks a video in the search dialog and it starts playing
+- **THEN** the web UI sends a play with origin `search`
+
+#### Scenario: Pausing and resuming
+- **WHEN** a playing video is paused and resumed
+- **THEN** no second play is sent
+
+#### Scenario: Progress carries the play
+- **WHEN** a play has id 7 and the player reports progress, also as a beacon when the page is hidden
+- **THEN** each report carries `play_id` 7 and `played_seconds`
+
+#### Scenario: Played time after a resume
+- **WHEN** a video resumes at 600 seconds and plays to 615.8 seconds before it is paused
+- **THEN** the report carries position 615 and `played_seconds` 15
+
+#### Scenario: Played time after seeking forward
+- **WHEN** a video plays from 0 to 20 seconds, is sought to 500 and plays to 510 before it is paused
+- **THEN** the report carries `played_seconds` 30
+
+#### Scenario: Recording the play fails
+- **WHEN** sending the play fails
+- **THEN** playback continues and progress is reported without `play_id` nor `played_seconds`
+
 ## ADDED Requirements
 
 ### Requirement: Home Insights Hit Rate
