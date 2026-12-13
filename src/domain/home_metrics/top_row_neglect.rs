@@ -40,9 +40,7 @@ impl TopRowNeglect {
     ) -> HashMap<&YoutubeVideoId, (DateTime<Utc>, usize)> {
         impressions
             .iter()
-            .filter(|impression| {
-                matches!(impression.spot.row, HomeRow::NewForYou | HomeRow::Wildcard)
-            })
+            .filter(|impression| Self::is_top_row(&impression.spot.row))
             .fold(HashMap::new(), |mut seen, impression| {
                 let (first_seen_at, visits) = seen
                     .entry(&impression.youtube_id)
@@ -51,5 +49,18 @@ impl TopRowNeglect {
                 *visits += 1;
                 seen
             })
+    }
+
+    /// "New for you", the wildcard card included.
+    fn is_top_row(row: &HomeRow) -> bool {
+        match row {
+            HomeRow::NewForYou | HomeRow::Wildcard => true,
+            HomeRow::ContinueWatching
+            | HomeRow::Category(_)
+            | HomeRow::QuickWatches
+            | HomeRow::Latest
+            | HomeRow::Listen
+            | HomeRow::Focus => false,
+        }
     }
 }
