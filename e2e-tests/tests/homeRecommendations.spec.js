@@ -48,10 +48,18 @@ test('home recommendations: shows a fresh video of a watched channel first in Ne
   const response = await play
   expect(response.ok()).toBeTruthy()
   expect(response.request().postDataJSON()).toMatchObject({ origin: 'home', row: 'new_for_you', position: 0 })
+  const { id: playId } = await response.json()
+  // Only a played second is sure to have been captured for the report.
+  await expect.poll(() => page.locator('video').evaluate((element) => element.currentTime)).toBeGreaterThan(1)
+  const progress = posted(page, new RegExp(`^/api/videos/${fresh.id}/progress$`))
   // A video still playing when its channel is deleted reports its progress to
   // a video that is gone.
   await page.getByRole('link', { name: 'Yarrtube', exact: true }).click()
   await expect(page.locator('video')).toHaveCount(0)
+  expect((await progress).request().postDataJSON()).toMatchObject({
+    play_id: playId,
+    played_seconds: expect.any(Number),
+  })
 
   await page.getByRole('banner').getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()

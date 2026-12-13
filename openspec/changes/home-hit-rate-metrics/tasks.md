@@ -25,17 +25,17 @@
 - [x] `sqlite_video_play_repository.rs`: `it_should_round_trip_a_half_watched_rewatch`, `it_should_list_plays_started_since` pass.
 - [x] `sqlite_home_visit_repository.rs`: `it_should_list_visits_started_since` passes.
 - [x] `sqlite_home_impression_repository.rs`: `it_should_round_trip_a_wildcard_impression` passes.
-- [ ] `sqlite_video_play_repository.rs`: `it_should_round_trip_an_engaged_rewatch` (replacing `it_should_round_trip_a_half_watched_rewatch`), `it_should_find_the_latest_play_of_a_youtube_video`, `it_should_find_no_latest_play_of_an_unplayed_youtube_video` pass.
+- [x] `sqlite_video_play_repository.rs`: `it_should_round_trip_an_engaged_rewatch` (replacing `it_should_round_trip_a_half_watched_rewatch`), `it_should_find_the_latest_play_of_a_youtube_video`, `it_should_find_no_latest_play_of_an_unplayed_youtube_video` pass.
 
 ## End to end
 
 - [x] Add the "Home insights" step to `shows a fresh video of a watched channel first in New for you and records its impression and play` in `e2e-tests/tests/homeRecommendations.spec.js`: open Settings → "Home insights" and see "Not enough data yet: the home had 1 visit in the last 8 weeks. Hit rates show from 5 visits."; `scripts/run-tests.sh --e2e` passes with route coverage.
-- [ ] In the same `homeRecommendations.spec.js` test, before leaving the player: assert the progress report sent when the home link is clicked carries the play's `play_id` and a numeric `played_seconds`; `scripts/run-tests.sh --e2e` passes.
+- [x] In the same `homeRecommendations.spec.js` test, before leaving the player: assert the progress report sent when the home link is clicked carries the play's `play_id` and a numeric `played_seconds`; `scripts/run-tests.sh --e2e` passes.
 
 ## Documentation
 
 - [x] `doc/HOME.md`: a short "Home insights" section (where the page is, what a hit is, the 12-hour limit, the 5-visit minimum, the supporting measures in one line each); `doc/ARCHITECTURE.md`: mention `home_metrics` and `HomeMetricsReader` computing on request from the home signals; the `row` values in any doc listing them include `wildcard`. No upgrade or migration notes.
-- [ ] `doc/HOME.md` "Home insights": a hit is a video opened from a home card, not a rewatch (one picked up again included), that plays at least half its duration or 8 minutes within 12 hours of starting; resuming past half or to the end doesn't count. Any doc describing progress reports mentions `played_seconds`. No upgrade or migration notes.
+- [x] `doc/HOME.md` "Home insights": a hit is a video opened from a home card, not a rewatch (one picked up again included), that plays at least half its duration or 8 minutes within 12 hours of starting; resuming past half or to the end doesn't count. Any doc describing progress reports mentions `played_seconds`. No upgrade or migration notes.
 
 ## Verification
 

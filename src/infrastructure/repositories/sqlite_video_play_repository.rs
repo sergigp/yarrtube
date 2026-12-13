@@ -268,13 +268,14 @@ mod tests {
     }
 
     #[test]
-    fn it_should_round_trip_a_half_watched_rewatch() {
+    fn it_should_round_trip_an_engaged_rewatch() {
         let (_db, repository) = repo();
         let new = NewVideoPlay {
             rewatch: true,
             ..new_play(PlayOrigin::Search, 1)
         };
         let play = VideoPlay {
+            played: PlayedSeconds::new(60).unwrap(),
             engaged_at: Some(time(90)),
             ..repository.insert(&new).unwrap()
         };
@@ -293,6 +294,40 @@ mod tests {
         assert_eq!(
             repository.list_started_since(time(2)).unwrap(),
             vec![recent]
+        );
+    }
+
+    #[test]
+    fn it_should_find_the_latest_play_of_a_youtube_video() {
+        let (_db, repository) = repo();
+        repository.insert(&new_play(PlayOrigin::Queue, 2)).unwrap();
+        let latest = repository.insert(&new_play(PlayOrigin::Search, 2)).unwrap();
+        repository
+            .insert(&NewVideoPlay {
+                youtube_id: YoutubeVideoId::new("vid2").unwrap(),
+                ..new_play(PlayOrigin::Queue, 3)
+            })
+            .unwrap();
+        repository.insert(&new_play(PlayOrigin::Queue, 1)).unwrap();
+
+        assert_eq!(
+            repository
+                .find_latest_of(&YoutubeVideoId::new("vid1").unwrap())
+                .unwrap(),
+            Some(latest)
+        );
+    }
+
+    #[test]
+    fn it_should_find_no_latest_play_of_an_unplayed_youtube_video() {
+        let (_db, repository) = repo();
+        repository.insert(&new_play(PlayOrigin::Queue, 1)).unwrap();
+
+        assert_eq!(
+            repository
+                .find_latest_of(&YoutubeVideoId::new("vid2").unwrap())
+                .unwrap(),
+            None
         );
     }
 

@@ -105,10 +105,15 @@ In Yarrtube's own database, kept for 180 days:
 **Settings → Home insights** (`/settings/home-insights`) shows whether the home
 works, over the last 8 weeks (7-day periods ending now).
 
-A visit is a **hit** when a video you opened from a home card, and had not
-already watched, reaches half its duration or becomes watched by playing,
-within 12 hours of starting. Marking it watched does not count. The **hit rate**
-is the share of visits that are hits; it shows from 5 visits.
+A visit is a **hit** when a video you opened from a home card plays at least
+half its duration or 8 minutes within 12 hours of starting. It must not be a
+rewatch, including a rewatch you stopped and picked up again. Only what
+actually played counts: resuming a video past its half or up to its end does
+not, and neither does seeking forward or marking it watched. The **hit rate** is
+the share of visits that are hits; it shows from 5 visits.
+
+The player sends what it played as `played_seconds` with each progress report
+(`POST /api/videos/{id}/progress`).
 
 - **Hits per row**: cards seen, plays and hits of each row.
 - **Clicked cards**: which card of which row you play.
