@@ -39,6 +39,7 @@ impl VideoPlay {
         } else {
             self.furthest_position
         };
+        let played = self.played.max(played);
         let half = duration_seconds.is_some_and(|duration| played.seconds() * 2 >= duration);
         let engaged = half || played.seconds() >= ENGAGED_AFTER_SECONDS;
         Self {

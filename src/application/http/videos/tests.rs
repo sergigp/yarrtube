@@ -9130,7 +9130,7 @@ async fn it_should_engage_a_play_of_unknown_duration_after_8_minutes() {
 }
 
 #[tokio::test]
-async fn it_should_keep_when_a_play_got_half_watched() {
+async fn it_should_keep_when_a_play_got_engaged() {
     let db = TestDatabase::new();
     let plays = SqliteVideoPlayRepository::new(db.database());
     SqliteVideoRepository::new(db.database())
@@ -9139,16 +9139,64 @@ async fn it_should_keep_when_a_play_got_half_watched() {
     seed_play(&db, 500);
     let an_hour_ago = watched_timestamp() - chrono::Duration::hours(1);
     plays
-        .save(&engaged(progressed_play(500, false), an_hour_ago))
+        .save(&engaged(
+            played(progressed_play(500, false), 500),
+            an_hour_ago,
+        ))
         .unwrap();
 
-    record_progress(progress_updater(&db), "rec-vid1", play_report(800, 1))
+    record_progress(progress_updater(&db), "rec-vid1", played_report(800, 800))
         .await
         .unwrap();
 
     assert_eq!(
         plays.find(&play_id(1)).unwrap(),
-        Some(engaged(progressed_play(800, false), an_hour_ago))
+        Some(engaged(
+            played(progressed_play(800, false), 800),
+            an_hour_ago
+        ))
+    );
+}
+
+#[tokio::test]
+async fn it_should_keep_the_most_played_time() {
+    let db = TestDatabase::new();
+    let plays = SqliteVideoPlayRepository::new(db.database());
+    SqliteVideoRepository::new(db.database())
+        .insert(&video_with_duration("vid1", Some(1000)))
+        .unwrap();
+    seed_play(&db, 300);
+    plays
+        .save(&played(progressed_play(300, false), 300))
+        .unwrap();
+
+    record_progress(progress_updater(&db), "rec-vid1", played_report(300, 100))
+        .await
+        .unwrap();
+    record_progress(progress_updater(&db), "rec-vid1", play_report(300, 1))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        plays.find(&play_id(1)).unwrap(),
+        Some(played(progressed_play(300, false), 300))
+    );
+}
+
+#[tokio::test]
+async fn it_should_fail_to_record_progress_if_played_seconds_negative() {
+    let request = RecordProgressRequest {
+        played_seconds: Some(-1),
+        ..progress_request(30)
+    };
+
+    let response = record_progress(any_video_watch_state_updater(), "vid1", request).await;
+
+    assert_eq!(
+        response,
+        Err(ApiError::bad_request(
+            "Played seconds must not be negative (got -1)"
+        ))
     );
 }
 

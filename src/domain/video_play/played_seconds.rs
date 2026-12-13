@@ -22,3 +22,26 @@ impl PlayedSeconds {
         self.0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_should_accept_zero_and_positive_seconds() {
+        assert_eq!(
+            [0, 600].map(PlayedSeconds::new),
+            [Ok(PlayedSeconds(0)), Ok(PlayedSeconds(600))]
+        );
+    }
+
+    #[test]
+    fn it_should_fail_if_negative() {
+        assert_eq!(
+            PlayedSeconds::new(-1),
+            Err(ValidationError(
+                "Played seconds must not be negative (got -1)".to_string()
+            ))
+        );
+    }
+}
