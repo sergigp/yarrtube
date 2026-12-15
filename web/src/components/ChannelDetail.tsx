@@ -21,9 +21,11 @@ import { useSaveChannelSettings } from '@/hooks/useSaveChannelSettings'
 import { useVideoSelection } from '@/hooks/useVideoSelection'
 import { formatRelativeTime } from '@/lib/formatDateTime'
 import { newestUnwatched, sourceSummary } from '@/lib/sourceVideos'
+import { celebratesChannel } from '@/lib/confetti'
 import { sourceCategorizes } from '@/lib/sourceAi'
 import { channelPath, youtubeChannelUrl } from '@/lib/sourcePath'
 import { videoPathIn } from '@/lib/videoPath'
+import { Confetti } from './Confetti'
 import { DetailHeader } from './DetailHeader'
 import { EditChannelDialog } from './EditChannelDialog'
 import { PlayLink } from './PlayLink'
@@ -70,7 +72,8 @@ export function ChannelDetail() {
   const next = videos ? newestUnwatched(videos) : null
 
   return (
-    <div className="flex flex-col md:h-full md:min-h-[480px]">
+    <div className="relative flex flex-col md:h-full md:min-h-[480px]">
+      {celebratesChannel(channel.youtube_channel_id) && <Confetti key={id} />}
       <DetailHeader
         name={channel.name}
         badge={{ kind: 'avatar', src: avatarSrc }}

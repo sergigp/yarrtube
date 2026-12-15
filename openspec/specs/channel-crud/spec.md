@@ -146,11 +146,15 @@ The system SHALL provide an HTTP endpoint that deletes a previously created chan
 - **THEN** the system deletes the channel as usual
 
 ### Requirement: List Channels
-The system SHALL provide an HTTP endpoint that returns every currently stored channel, sorted alphabetically by name, ignoring case. Each returned channel SHALL include only its handle, name, path, quality, video limit, reconcile interval in minutes and avatar filename (when present), plus its count of unwatched videos, counting only videos that have finished downloading.
+The system SHALL provide an HTTP endpoint that returns every currently stored channel, sorted alphabetically by name, ignoring case. Each returned channel SHALL include only its handle, name, YouTube channel id (`youtube_channel_id`), path, quality, video limit, reconcile interval in minutes and avatar filename (when present), plus its count of unwatched videos, counting only videos that have finished downloading.
 
 #### Scenario: Channels exist
 - **WHEN** one or more channels have been created
-- **THEN** the system returns all of them, each with only its handle, name, path, quality, video limit, reconcile interval in minutes, avatar filename (when present), and unwatched video count
+- **THEN** the system returns all of them, each with only its handle, name, YouTube channel id, path, quality, video limit, reconcile interval in minutes, avatar filename (when present), and unwatched video count
+
+#### Scenario: Listed channel carries its YouTube channel id
+- **WHEN** a channel was created whose YouTube channel id is `UC9IKtxn9AIGelnYmwYr0Lxw`
+- **THEN** its entry in the list has `youtube_channel_id` set to `UC9IKtxn9AIGelnYmwYr0Lxw`
 
 #### Scenario: No channels exist
 - **WHEN** no channels have been created

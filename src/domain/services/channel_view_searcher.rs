@@ -116,6 +116,7 @@ impl ChannelViewSearcher {
             ),
             id: channel.id,
             name: channel.name,
+            youtube_channel_id: channel.youtube_channel_id,
             path: channel.path,
             quality: channel.quality,
             video_limit: channel.video_limit,

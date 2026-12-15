@@ -2462,6 +2462,43 @@ async fn it_should_list_no_channels() {
 }
 
 #[tokio::test]
+async fn it_should_list_channels_with_their_youtube_channel_id() {
+    let db = TestDatabase::new();
+    let channel_repository = Arc::new(SqliteChannelRepository::new(db.database()));
+    channel_repository
+        .insert(&Channel {
+            youtube_channel_id: "UC9IKtxn9AIGelnYmwYr0Lxw".to_string(),
+            ..channel("@somechannel")
+        })
+        .unwrap();
+    let channel_view_searcher = ChannelViewSearcher::new(
+        channel_repository,
+        Arc::new(SqliteChannelVideoRepository::new(db.database())),
+        Arc::new(SqliteVideoRepository::new(db.database())),
+        Arc::new(SqliteTaskRepository::new(
+            db.database(),
+            Arc::new(FixedClock(fixed_timestamp())),
+        )),
+        Arc::new(SqliteEventRepository::new(
+            db.database(),
+            Arc::new(FixedClock(fixed_timestamp())),
+        )),
+        "/videos",
+        Arc::new(FixedClock(fixed_timestamp())),
+    );
+
+    let response = list(channel_view_searcher).await;
+
+    assert_eq!(
+        response,
+        Ok(vec![ChannelListItemResponse {
+            youtube_channel_id: "UC9IKtxn9AIGelnYmwYr0Lxw".to_string(),
+            ..some_channel_list_item_response()
+        }])
+    );
+}
+
+#[tokio::test]
 async fn it_should_list_a_channel_with_a_pending_video_as_work_in_progress() {
     let db = TestDatabase::new();
     let channel_repository = Arc::new(SqliteChannelRepository::new(db.database()));
@@ -4700,6 +4737,7 @@ fn some_channel_list_item_response() -> ChannelListItemResponse {
     ChannelListItemResponse {
         id: "@somechannel".to_string(),
         name: "Some Channel".to_string(),
+        youtube_channel_id: "UC123".to_string(),
         path: "creators/somechannel".to_string(),
         quality: "high".to_string(),
         video_limit: 10,

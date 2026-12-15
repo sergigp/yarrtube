@@ -187,7 +187,8 @@
     },
     {"id": "yarrtube014", "title": "Fresh out of the shell", "description": "Fresh out of the shell.", "publishedAgo": "20h", "durationSeconds": 61, "tags": ["fixture"], "categoryId": "15", "behaviour": "normal", "liveBroadcastContent": "none"},
     {"id": "yarrtube015", "title": "Three days on the leaf", "description": "Three days on the leaf.", "publishedAgo": "3d", "durationSeconds": 61, "tags": ["fixture"], "categoryId": "15", "behaviour": "normal", "liveBroadcastContent": "none"},
-    {"id": "yarrtube016", "title": "Four days on the leaf", "description": "Four days on the leaf.", "publishedAgo": "4d", "durationSeconds": 61, "tags": ["fixture"], "categoryId": "15", "behaviour": "normal", "liveBroadcastContent": "none"}
+    {"id": "yarrtube016", "title": "Four days on the leaf", "description": "Four days on the leaf.", "publishedAgo": "4d", "durationSeconds": 61, "tags": ["fixture"], "categoryId": "15", "behaviour": "normal", "liveBroadcastContent": "none"},
+    {"id": "yarrtube017", "title": "Confetti for the snails", "description": "Confetti for the snails.", "publishedAgo": "5d", "durationSeconds": 61, "tags": ["fixture"], "categoryId": "15", "behaviour": "normal", "liveBroadcastContent": "none"}
   ],
   "playlists": [
     {
@@ -330,6 +331,14 @@
         "yarrtube014",
         "yarrtube015",
         "yarrtube016"
+      ]
+    },
+    {
+      "id": "UC9IKtxn9AIGelnYmwYr0Lxw",
+      "handle": "@yarrtubecodely",
+      "title": "Yarrtube Codely",
+      "videos": [
+        "yarrtube017"
       ]
     }
   ]

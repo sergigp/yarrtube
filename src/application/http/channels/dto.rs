@@ -83,6 +83,7 @@ impl From<Channel> for ChannelResponse {
 pub struct ChannelListItemResponse {
     pub id: String,
     pub name: String,
+    pub youtube_channel_id: String,
     pub path: String,
     pub quality: String,
     pub video_limit: u32,
@@ -101,6 +102,7 @@ impl From<ChannelView> for ChannelListItemResponse {
         Self {
             id: channel.id.as_str().to_string(),
             name: channel.name,
+            youtube_channel_id: channel.youtube_channel_id,
             path: channel.path.as_str().to_string(),
             quality: channel.quality.as_str().to_string(),
             video_limit: channel.video_limit.value(),

@@ -47,6 +47,8 @@ export type VideoQuality = 'high' | 'mid' | 'low'
 export interface ChannelListItem {
   id: string
   name: string
+  /** The channel's YouTube id (`UC…`), stable across handle and name changes. */
+  youtube_channel_id: string
   path: string
   quality: VideoQuality
   video_limit: number
