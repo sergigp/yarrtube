@@ -738,5 +738,17 @@ describe('ChannelDetail confetti', () => {
       expect(screen.queryByLabelText('Confetti')).not.toBeInTheDocument()
       expect(screen.getByRole('heading', { name: 'Codely' })).toBeInTheDocument()
     })
+
+    it('keeps the confetti on until it has played', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      renderCodelytv()
+      expect(await screen.findByLabelText('Confetti')).toBeInTheDocument()
+
+      act(() => {
+        vi.advanceTimersByTime(CONFETTI_DURATION_MS - 100)
+      })
+
+      expect(screen.getByLabelText('Confetti')).toBeInTheDocument()
+    })
   })
 })
