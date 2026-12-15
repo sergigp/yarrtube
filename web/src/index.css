@@ -159,6 +159,30 @@
   }
 }
 
+/* Confetti "side cannons": each piece is shot up and inward from a side edge,
+   then falls with gravity while drifting, spinning and fading out. Per-piece
+   custom properties: --confetti-dx/-rise/-fall (px) and --confetti-spin. */
+@keyframes confetti-cannon {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg);
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.4, 1);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(calc(var(--confetti-dx) * 0.6), var(--confetti-rise))
+      rotate(calc(var(--confetti-spin) * 0.4));
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--confetti-dx), var(--confetti-fall)) rotate(var(--confetti-spin));
+  }
+}
+
 @keyframes enter {
   from {
     opacity: 0;

@@ -142,6 +142,7 @@ export function aChannel(overrides: Partial<ChannelListItem> = {}): ChannelListI
   return {
     id: `channel-${uniqueId}`,
     name: `Channel ${uniqueId}`,
+    youtube_channel_id: `UCchannel${uniqueId}`,
     path: `channels/channel-${uniqueId}`,
     quality: 'high',
     video_limit: 3,

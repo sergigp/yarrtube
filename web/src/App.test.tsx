@@ -6,6 +6,7 @@ import { AppShell } from './App'
 import { ANNOUNCEMENTS_URL } from '@/api/client'
 import { queryKeys } from '@/api/queries'
 import { formatDateTime } from '@/lib/formatDateTime'
+import { CODELYTV_CHANNEL_ID } from '@/lib/confetti'
 import {
   aCategoryList,
   aChannel,
@@ -358,5 +359,40 @@ describe('AppShell', () => {
     expect(hiddenWhileScrollingDown).toContain('max-sm:-translate-y-full')
     expect(shownOnScrollUp).not.toContain('max-sm:-translate-y-full')
     expect(shownWithSidebarOpen).not.toContain('max-sm:-translate-y-full')
+  })
+})
+
+describe('AppShell confetti', () => {
+  it('plays the confetti again when the CodelyTV channel page is reopened', async () => {
+    mockApi({
+      'GET /api/channels': [
+        aChannel({ id: '@codely', name: 'Codely', youtube_channel_id: CODELYTV_CHANNEL_ID }),
+        aChannel({ id: '@other', name: 'Other' }),
+      ],
+      'GET /api/playlists': [],
+      'GET /api/categories': aCategoryList(),
+      'GET /api/videos/home': pendingForever(),
+      'GET /api/tasks': pendingForever(),
+      'GET /api/version': pendingForever(),
+      'GET /api/preferences': aPreferences(),
+      'GET /api/channels/@codely/videos': [],
+      'GET /api/channels/@other/videos': [],
+      [`GET ${ANNOUNCEMENTS_URL}`]: [],
+    })
+    renderWithProviders(<AppShell />, { route: '/' })
+    const user = userEvent.setup()
+    const confetti = () => screen.queryByLabelText('Confetti')
+
+    await user.click(await screen.findByRole('link', { name: /Codely/ }))
+    expect(await screen.findByRole('heading', { name: 'Codely' })).toBeInTheDocument()
+    expect(confetti()).toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: /Other/ }))
+    expect(await screen.findByRole('heading', { name: 'Other' })).toBeInTheDocument()
+    expect(confetti()).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: /Codely/ }))
+    expect(await screen.findByRole('heading', { name: 'Codely' })).toBeInTheDocument()
+    expect(confetti()).toBeInTheDocument()
   })
 })

@@ -10,6 +10,8 @@
 - Assumed: overlay covers the channel page's content area, not the sidebar (as the screenshots show); a switch from another channel straight to CodelyTV also plays it; the e2e fake CodelyTV channel gets a non-CodelyTV handle (`@yarrtubecodely`) so the e2e test proves the id match.
 - Assumed: the overlay is `role="img"` named "Confetti" plus `aria-hidden`, so tests find it with `{ hidden: true }` (repo lint forbids test ids) while screen readers skip it.
 - Risks: fidelity to the design canvas is visual judgement (reviewer's manual check); the `matchMedia` test stub matches every unknown query on desktop, so it must learn the reduced-motion query or desktop tests would skip the confetti.
+- Decided while building: tests find the overlay with `getByLabelText('Confetti')`, not `getByRole('img', { name, hidden: true })`: Testing Library computes an empty accessible name for an `aria-hidden` element, so the role query never matches it by name. The e2e spec uses `getByLabel('Confetti', { exact: true })` (a plain substring also matches the channel's "Actions for …" button).
+- Decided while building: the Verification tasks that add the real `@CodelyTV` can't run (no YouTube API key); they were run against the e2e fake CodelyTV channel (`@yarrtubecodely`, same id) in the real Docker image and Chromium instead: screenshots at ~250 ms and ~2 s show pieces leaving both side edges of the content area in the palette, gone by ~3.5 s; another channel and `prefers-reduced-motion: reduce` showed no confetti element.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Types & Signatures

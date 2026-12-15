@@ -28,3 +28,5 @@ export const SEARCH_PLAYLISTS = CATALOGUE.playlists.filter((candidate) => candid
 export const CHANNEL = CATALOGUE.channels[0]
 /** Videos published 20 hours, 3 days and 4 days ago, newest first. */
 export const FRESH_CHANNEL = CATALOGUE.channels[1]
+/** One video; its YouTube channel id is CodelyTV's, under another handle, so the confetti spec proves the id match. */
+export const CODELYTV_CHANNEL = CATALOGUE.channels[2]

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
@@ -16,6 +16,8 @@ import {
   type Routes as ApiRoutes,
 } from '@/test/helpers'
 import { channelPath } from '@/lib/sourcePath'
+import { CODELYTV_CHANNEL_ID, CONFETTI_DURATION_MS } from '@/lib/confetti'
+import { preferReducedMotion } from '@/test/viewport'
 
 function renderChannel(routes: ApiRoutes, route: string) {
   const fetchMock = mockApi({
@@ -671,5 +673,70 @@ describe('ChannelDetail', () => {
     await waitFor(() => expect(channelLoads).toBe(2))
     expect(screen.queryByText(/Failed to load channel/)).not.toBeInTheDocument()
     expect(document.querySelector('video')).toBe(player)
+  })
+})
+
+describe('ChannelDetail confetti', () => {
+  const codelytv = () => aChannel({ id: '@codely', name: 'Codely', youtube_channel_id: CODELYTV_CHANNEL_ID })
+
+  function renderCodelytv() {
+    return renderChannel(
+      { 'GET /api/channels': [codelytv()], 'GET /api/channels/@codely/videos': [] },
+      '/channels/@codely',
+    )
+  }
+
+  it('plays confetti when the CodelyTV channel page opens', async () => {
+    renderCodelytv()
+
+    expect(await screen.findByRole('heading', { name: 'Codely' })).toBeInTheDocument()
+    const confetti = screen.getByLabelText('Confetti')
+    expect(confetti).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.queryByRole('img', { name: 'Confetti' })).not.toBeInTheDocument()
+  })
+
+  it("shows no confetti on another channel's page", async () => {
+    renderChannel(
+      {
+        'GET /api/channels': [
+          aChannel({ id: '@codelytv', name: 'CodelyTV', youtube_channel_id: 'UCsomeoneelse000000000' }),
+        ],
+        'GET /api/channels/@codelytv/videos': [],
+      },
+      '/channels/@codelytv',
+    )
+
+    expect(await screen.findByRole('heading', { name: 'CodelyTV' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Confetti')).not.toBeInTheDocument()
+  })
+
+  describe('with reduced motion preferred', () => {
+    preferReducedMotion()
+
+    it('shows no confetti if reduced motion is preferred', async () => {
+      renderCodelytv()
+
+      expect(await screen.findByRole('heading', { name: 'Codely' })).toBeInTheDocument()
+      expect(screen.queryByLabelText('Confetti')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('over time', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('ends the confetti by itself', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      renderCodelytv()
+      expect(await screen.findByLabelText('Confetti')).toBeInTheDocument()
+
+      act(() => {
+        vi.advanceTimersByTime(CONFETTI_DURATION_MS)
+      })
+
+      expect(screen.queryByLabelText('Confetti')).not.toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Codely' })).toBeInTheDocument()
+    })
   })
 })

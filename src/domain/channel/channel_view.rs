@@ -10,6 +10,7 @@ use chrono::{DateTime, Utc};
 pub struct ChannelView {
     pub id: ChannelHandle,
     pub name: String,
+    pub youtube_channel_id: String,
     pub path: PlaylistPath,
     pub quality: Quality,
     pub video_limit: VideoLimit,

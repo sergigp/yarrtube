@@ -12,6 +12,7 @@ import { listenersFor, matchesQuery, mediaListeners, viewport } from './viewport
 afterEach(() => {
   viewport.desktop = false
   viewport.phoneLandscape = false
+  viewport.reducedMotion = false
   mediaListeners.clear()
   resetIntersections()
   // The theme lives on <html>, which outlives each test's render.
