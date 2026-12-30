@@ -258,6 +258,80 @@ describe('PlaylistDetail', () => {
     })
   })
 
+  describe('unfavoriting a kept video in a playlist keeping removed videos', () => {
+    const keeping = aPlaylist({ id: 'PL1', keep_removed_videos: true })
+    const keptVideo = (overrides = {}) =>
+      aVideo({
+        id: 'k1',
+        title: 'Old talk',
+        favorite: true,
+        kept: true,
+        status: 'DOWNLOADED',
+        filename: 'k1.mp4',
+        ...overrides,
+      })
+
+    it('unfavorites a kept, downloaded video without asking when the playlist keeps removed videos', async () => {
+      const unfavorite = vi.fn(() => null)
+      renderPlaylist(
+        {
+          'GET /api/playlists': [keeping],
+          'GET /api/playlists/PL1/videos': [keptVideo()],
+          'DELETE /api/videos/k1/favorite': unfavorite,
+        },
+        '/playlists/PL1?video=k1',
+      )
+      const user = userEvent.setup()
+
+      await user.click(await screen.findByRole('button', { name: 'Remove from favorites' }))
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      await waitFor(() => expect(unfavorite).toHaveBeenCalledOnce())
+      expect(screen.getAllByText('Kept').length).toBeGreaterThan(0)
+    })
+
+    it("unfavorites from a kept card's menu without asking when the playlist keeps removed videos", async () => {
+      const unfavorite = vi.fn(() => null)
+      renderPlaylist(
+        {
+          'GET /api/playlists': [keeping],
+          'GET /api/playlists/PL1/videos': [keptVideo()],
+          'DELETE /api/videos/k1/favorite': unfavorite,
+        },
+        '/playlists/PL1',
+      )
+      const user = userEvent.setup()
+
+      await user.click(await screen.findByRole('button', { name: 'Actions for Old talk' }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Remove from favorites' }))
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      await waitFor(() => expect(unfavorite).toHaveBeenCalledOnce())
+    })
+
+    it('asks before unfavoriting a kept video not downloaded yet when the playlist keeps removed videos', async () => {
+      const unfavorite = vi.fn(() => null)
+      renderPlaylist(
+        {
+          'GET /api/playlists': [keeping],
+          'GET /api/playlists/PL1/videos': [
+            keptVideo({ status: 'PENDING', filename: null }),
+          ],
+          'DELETE /api/videos/k1/favorite': unfavorite,
+        },
+        '/playlists/PL1?video=k1',
+      )
+      const user = userEvent.setup()
+
+      await user.click(await screen.findByRole('button', { name: 'Remove from favorites' }))
+
+      expect(
+        screen.getByRole('dialog', { name: 'Remove "Old talk" from favorites?' }),
+      ).toBeInTheDocument()
+      expect(unfavorite).not.toHaveBeenCalled()
+    })
+  })
+
   describe('watching', () => {
     it('autoplays a video opened from home that the cached list still shows downloading', async () => {
       const play = spyOnPlay()

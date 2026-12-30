@@ -35,6 +35,8 @@ interface VideoDetailProps {
   source?: VideoDetailSource
   /** The name of the channel or playlist the video comes from. */
   sourceName?: string
+  /** Whether unfavoriting it gets it removed at the next sync; absent, a kept video does. */
+  unfavoriteDeletes?: boolean
   /** E.g. "Episode 4 of 32", in a playlist. */
   episodeLabel?: string | null
   playbackRate: number
@@ -55,6 +57,7 @@ export function VideoDetail({
   video,
   source,
   sourceName,
+  unfavoriteDeletes = video.kept,
   episodeLabel,
   playbackRate,
   onPlaybackRateChange,
@@ -78,7 +81,7 @@ export function VideoDetail({
             videoId={video.id}
             title={video.title}
             favorite={video.favorite}
-            kept={video.kept ? { sourceName: sourceName ?? source?.name ?? '' } : undefined}
+            kept={unfavoriteDeletes ? { sourceName: sourceName ?? source?.name ?? '' } : undefined}
           />
           <MarkWatchedButton
             videoId={video.id}

@@ -24,6 +24,8 @@ interface WatchViewProps<T extends Video> {
   sourceNameOf: (video: T) => string
   /** The source the video info links, if any. */
   detailSourceOf?: (video: T) => VideoDetailSource | undefined
+  /** Whether unfavoriting a video gets it removed at the next sync; absent, a kept one does. */
+  unfavoriteDeletesOf?: (video: T) => boolean
   /** A playlist's episode number per video. */
   episodeOf?: (video: T) => number | null
   /** How the queue is ordered, e.g. "playlist order". */
@@ -45,6 +47,7 @@ export function WatchView<T extends Video>({
   basePathOf,
   sourceNameOf,
   detailSourceOf,
+  unfavoriteDeletesOf,
   episodeOf,
   orderLabel,
 }: WatchViewProps<T>) {
@@ -94,6 +97,7 @@ export function WatchView<T extends Video>({
             video={video}
             source={detailSourceOf?.(video)}
             sourceName={sourceNameOf(video)}
+            unfavoriteDeletes={unfavoriteDeletesOf?.(video)}
             episodeLabel={episodeLabel(episode, 'long')}
             playbackRate={playbackSpeed.rate}
             onPlaybackRateChange={playbackSpeed.changeRate}
@@ -108,6 +112,7 @@ export function WatchView<T extends Video>({
         noun={noun}
         basePathOf={basePathOf}
         sourceNameOf={sourceNameOf}
+        unfavoriteDeletesOf={unfavoriteDeletesOf}
         videos={videos}
         error={error}
         selectedVideoId={video?.id ?? null}

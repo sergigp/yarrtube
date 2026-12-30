@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { EditPlaylistDialog } from './EditPlaylistDialog'
 import {
@@ -48,6 +48,59 @@ describe('EditPlaylistDialog', () => {
 
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ reconcile_interval_minutes: 30 })
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('shows Keep videos removed from YouTube on for a playlist keeping them', () => {
+    renderDialog(aPlaylist({ keep_removed_videos: true }))
+
+    expect(screen.getByRole('checkbox', { name: 'Keep videos removed from YouTube' })).toBeChecked()
+  })
+
+  it('sends keep_removed_videos when turned on, without asking', async () => {
+    const { onSave, onOpenChange } = renderDialog(aPlaylist({ keep_removed_videos: false }))
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('checkbox', { name: 'Keep videos removed from YouTube' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ keep_removed_videos: true })
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('asks before turning off keeping removed videos, and sends it once confirmed', async () => {
+    const { onSave, onOpenChange } = renderDialog(aPlaylist({ keep_removed_videos: true }))
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('checkbox', { name: 'Keep videos removed from YouTube' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    const confirmation = screen.getByRole('dialog', {
+      name: 'Stop keeping videos removed from YouTube?',
+    })
+
+    expect(confirmation).toHaveTextContent(
+      'Videos kept because they left the YouTube playlist, and are not favorites, will be deleted with their files at the next sync.',
+    )
+    expect(onSave).not.toHaveBeenCalled()
+    await user.click(within(confirmation).getByRole('button', { name: 'Turn off' }))
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ keep_removed_videos: false })
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('sends nothing and stays open when turning it off is cancelled', async () => {
+    const { onSave, onOpenChange } = renderDialog(aPlaylist({ keep_removed_videos: true }))
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('checkbox', { name: 'Keep videos removed from YouTube' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(
+      within(
+        screen.getByRole('dialog', { name: 'Stop keeping videos removed from YouTube?' }),
+      ).getByRole('button', { name: 'Cancel' }),
+    )
+
+    expect(onSave).not.toHaveBeenCalled()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: /settings$/ })).toBeInTheDocument()
   })
 
   it('sends only the checked summaries setting', async () => {
