@@ -81,6 +81,8 @@ export interface PlaylistListItem {
   summaries_enabled: boolean
   /** Whether AI sorts the playlist's videos into categories. */
   categorization_enabled: boolean
+  /** Whether a downloaded video that leaves the YouTube playlist stays, as Kept. */
+  keep_removed_videos: boolean
   created_at: string
   unwatched_count: number
   /** Still downloading or fetching something: it can't be moved yet. */

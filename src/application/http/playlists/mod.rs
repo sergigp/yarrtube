@@ -137,6 +137,7 @@ pub async fn update_playlist(
             .transpose()?,
         summaries_enabled: request.summaries_enabled,
         categorization_enabled: request.categorization_enabled,
+        keep_removed_videos: request.keep_removed_videos,
     };
     if change.is_empty() {
         return Err(ApiError::bad_request(NOTHING_TO_UPDATE));

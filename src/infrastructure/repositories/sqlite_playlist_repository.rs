@@ -59,7 +59,7 @@ impl PlaylistRepository for SqlitePlaylistRepository {
     fn insert(&self, playlist: &Playlist) -> anyhow::Result<()> {
         let conn = self.db.write()?;
         conn.execute(
-            "INSERT INTO playlists (id, name, path, quality, kind, exclude_from_home, created_at, last_episode, reconcile_interval_minutes, hide_unwatched_count, summaries_enabled, categorization_enabled, last_synced_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+            "INSERT INTO playlists (id, name, path, quality, kind, exclude_from_home, created_at, last_episode, reconcile_interval_minutes, hide_unwatched_count, summaries_enabled, categorization_enabled, last_synced_at, keep_removed_videos) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 playlist.id.as_str(),
                 playlist.name.as_str(),
@@ -74,6 +74,7 @@ impl PlaylistRepository for SqlitePlaylistRepository {
                 playlist.summaries_enabled,
                 playlist.categorization_enabled,
                 playlist.last_synced_at.map(|at| at.to_rfc3339()),
+                playlist.keep_removed_videos,
             ],
         )
         .inspect_err(|e| tracing::error!(playlist_id = %playlist.id, error = %e, "failed to insert playlist"))
@@ -84,7 +85,7 @@ impl PlaylistRepository for SqlitePlaylistRepository {
     fn update(&self, playlist: &Playlist) -> anyhow::Result<()> {
         let conn = self.db.write()?;
         conn.execute(
-            "UPDATE playlists SET name = ?2, path = ?3, quality = ?4, kind = ?5, exclude_from_home = ?6, created_at = ?7, reconcile_interval_minutes = ?8, hide_unwatched_count = ?9, summaries_enabled = ?10, categorization_enabled = ?11 WHERE id = ?1",
+            "UPDATE playlists SET name = ?2, path = ?3, quality = ?4, kind = ?5, exclude_from_home = ?6, created_at = ?7, reconcile_interval_minutes = ?8, hide_unwatched_count = ?9, summaries_enabled = ?10, categorization_enabled = ?11, keep_removed_videos = ?12 WHERE id = ?1",
             params![
                 playlist.id.as_str(),
                 playlist.name.as_str(),
@@ -97,6 +98,7 @@ impl PlaylistRepository for SqlitePlaylistRepository {
                 playlist.hide_unwatched_count,
                 playlist.summaries_enabled,
                 playlist.categorization_enabled,
+                playlist.keep_removed_videos,
             ],
         )
         .inspect_err(|e| tracing::error!(playlist_id = %playlist.id, error = %e, "failed to update playlist"))
@@ -183,6 +185,7 @@ impl SqlitePlaylistRepository {
             summaries_enabled: row.get(10)?,
             categorization_enabled: row.get(11)?,
             last_synced_at: row.get(12)?,
+            keep_removed_videos: row.get(13)?,
         })
     }
 
@@ -197,6 +200,7 @@ impl SqlitePlaylistRepository {
             hide_unwatched_count: row.hide_unwatched_count,
             summaries_enabled: row.summaries_enabled,
             categorization_enabled: row.categorization_enabled,
+            keep_removed_videos: row.keep_removed_videos,
             reconcile_interval: ReconcileInterval::new(row.reconcile_interval)?,
             created_at: DateTime::parse_from_rfc3339(&row.created_at)
                 .context("failed to parse stored created_at")?
@@ -214,7 +218,7 @@ impl SqlitePlaylistRepository {
     }
 }
 
-const PLAYLIST_COLUMNS: &str = "id, name, path, quality, kind, exclude_from_home, created_at, last_episode, reconcile_interval_minutes, hide_unwatched_count, summaries_enabled, categorization_enabled, last_synced_at";
+const PLAYLIST_COLUMNS: &str = "id, name, path, quality, kind, exclude_from_home, created_at, last_episode, reconcile_interval_minutes, hide_unwatched_count, summaries_enabled, categorization_enabled, last_synced_at, keep_removed_videos";
 
 struct PlaylistRow {
     id: String,
@@ -230,6 +234,7 @@ struct PlaylistRow {
     summaries_enabled: bool,
     categorization_enabled: bool,
     last_synced_at: Option<String>,
+    keep_removed_videos: bool,
 }
 
 #[cfg(test)]

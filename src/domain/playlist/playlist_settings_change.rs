@@ -8,6 +8,7 @@ pub struct PlaylistSettingsChange {
     pub reconcile_interval: Option<ReconcileInterval>,
     pub summaries_enabled: Option<bool>,
     pub categorization_enabled: Option<bool>,
+    pub keep_removed_videos: Option<bool>,
 }
 
 impl PlaylistSettingsChange {
@@ -17,5 +18,6 @@ impl PlaylistSettingsChange {
             && self.reconcile_interval.is_none()
             && self.summaries_enabled.is_none()
             && self.categorization_enabled.is_none()
+            && self.keep_removed_videos.is_none()
     }
 }

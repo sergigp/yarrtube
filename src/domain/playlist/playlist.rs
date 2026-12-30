@@ -21,6 +21,8 @@ pub struct Playlist {
     pub last_episode: Option<PlaylistEpisodeNumber>,
     pub summaries_enabled: bool,
     pub categorization_enabled: bool,
+    /// Keeps a downloaded video once it leaves the YouTube playlist.
+    pub keep_removed_videos: bool,
     /// When a reconcile pass last listed the playlist's items on YouTube and
     /// completed; `None` until the first one.
     pub last_synced_at: Option<DateTime<Utc>>,
@@ -51,6 +53,7 @@ impl Playlist {
             last_episode: None,
             summaries_enabled: false,
             categorization_enabled: false,
+            keep_removed_videos: false,
             last_synced_at: None,
         }
     }
@@ -90,6 +93,13 @@ impl Playlist {
     pub fn with_categorization_enabled(self, categorization_enabled: bool) -> Self {
         Self {
             categorization_enabled,
+            ..self
+        }
+    }
+
+    pub fn with_keep_removed_videos(self, keep_removed_videos: bool) -> Self {
+        Self {
+            keep_removed_videos,
             ..self
         }
     }

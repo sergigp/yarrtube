@@ -55,6 +55,8 @@ const HOME_SIGNALS_SQL: &str = include_str!("../../../migrations/0036_home_signa
 const VIDEO_TAGGING_SQL: &str = include_str!("../../../migrations/0037_video_tagging.sql");
 const PLAY_HIT_FACTS_SQL: &str = include_str!("../../../migrations/0038_play_hit_facts.sql");
 const PLAY_ENGAGEMENT_SQL: &str = include_str!("../../../migrations/0039_play_engagement.sql");
+const PLAYLIST_KEEP_REMOVED_VIDEOS_SQL: &str =
+    include_str!("../../../migrations/0040_playlist_keep_removed_videos.sql");
 
 pub fn apply(conn: &mut Connection) -> anyhow::Result<()> {
     Migrations::new(migrations())
@@ -108,6 +110,7 @@ fn migrations() -> Vec<M<'static>> {
         M::up(VIDEO_TAGGING_SQL),
         M::up(PLAY_HIT_FACTS_SQL),
         M::up(PLAY_ENGAGEMENT_SQL),
+        M::up(PLAYLIST_KEEP_REMOVED_VIDEOS_SQL),
     ]
 }
 

@@ -140,10 +140,14 @@ impl PlaylistUpdater {
             Some(summaries_enabled) => playlist.with_summaries_enabled(summaries_enabled),
             None => playlist,
         };
-        match change.categorization_enabled {
+        let playlist = match change.categorization_enabled {
             Some(categorization_enabled) => {
                 playlist.with_categorization_enabled(categorization_enabled)
             }
+            None => playlist,
+        };
+        match change.keep_removed_videos {
+            Some(keep_removed_videos) => playlist.with_keep_removed_videos(keep_removed_videos),
             None => playlist,
         }
     }

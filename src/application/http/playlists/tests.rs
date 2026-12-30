@@ -5275,6 +5275,7 @@ fn empty_update_request() -> UpdatePlaylistRequest {
         reconcile_interval_minutes: None,
         summaries_enabled: None,
         categorization_enabled: None,
+        keep_removed_videos: None,
     }
 }
 
@@ -5285,6 +5286,7 @@ fn update_request(exclude_from_home: bool) -> UpdatePlaylistRequest {
         reconcile_interval_minutes: None,
         summaries_enabled: None,
         categorization_enabled: None,
+        keep_removed_videos: None,
     }
 }
 
@@ -5322,6 +5324,7 @@ fn playlist_response(id: &str, path: &str) -> PlaylistResponse {
         created_at: fixed_timestamp(),
         summaries_enabled: false,
         categorization_enabled: false,
+        keep_removed_videos: false,
     }
 }
 
@@ -5340,6 +5343,7 @@ fn playlist_list_item_response(id: &str, path: &str) -> PlaylistListItemResponse
         work_in_progress: false,
         summaries_enabled: false,
         categorization_enabled: false,
+        keep_removed_videos: false,
         last_synced_at: None,
         favorite_count: 0,
     }
