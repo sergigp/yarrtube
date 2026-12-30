@@ -56,6 +56,16 @@ describe('EditPlaylistDialog', () => {
     expect(screen.getByRole('checkbox', { name: 'Keep videos removed from YouTube' })).toBeChecked()
   })
 
+  it('explains that downloaded videos taken out, deleted or made private stay', () => {
+    renderDialog(aPlaylist())
+
+    expect(
+      screen.getByRole('checkbox', { name: 'Keep videos removed from YouTube' }),
+    ).toHaveAccessibleDescription(
+      'A downloaded video taken out of the YouTube playlist, deleted or made private stays here, marked Kept.',
+    )
+  })
+
   it('sends keep_removed_videos when turned on, without asking', async () => {
     const { onSave, onOpenChange } = renderDialog(aPlaylist({ keep_removed_videos: false }))
     const user = userEvent.setup()

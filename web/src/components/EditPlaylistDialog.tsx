@@ -179,7 +179,8 @@ function EditPlaylistForm({ playlist, onSave, onClose, onMoveRequest }: EditPlay
         <div className="flex flex-col gap-1">
           <Label htmlFor="edit-playlist-keep-removed-videos">Keep videos removed from YouTube</Label>
           <p id="edit-playlist-keep-removed-videos-hint" className="text-xs text-muted-foreground">
-            A downloaded video that leaves the YouTube playlist stays here, marked Kept.
+            A downloaded video taken out of the YouTube playlist, deleted or made private stays
+            here, marked Kept.
           </p>
         </div>
       </div>
