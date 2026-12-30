@@ -18,6 +18,9 @@ const SAMPLES_DIR = join(HERE, '..', 'samples')
 const IMAGES_URL = `http://host.docker.internal:${PORT}/images`
 
 const videos = new Map(CATALOGUE.videos.map((video) => [video.id, video]))
+// Videos a spec took out of a playlist's listing (see CONTROL_ROUTES), by
+// playlist id.
+const removedFromPlaylists = new Map()
 const HOUR_MS = 3_600_000
 const HOURS_IN = { h: 1, d: 24 }
 
@@ -44,10 +47,12 @@ const ROUTES = {
   '/youtube/v3/playlistItems': (query) => {
     const playlist = CATALOGUE.playlists.find((candidate) => candidate.id === query.get('playlistId'))
     return {
-      items: (playlist?.videos ?? []).map((id, position) => ({
-        snippet: { title: videos.get(id).title, position, resourceId: { videoId: id } },
-        status: { privacyStatus: 'public' },
-      })),
+      items: (playlist?.videos ?? [])
+        .filter((id) => !removedFromPlaylists.get(playlist.id)?.has(id))
+        .map((id, position) => ({
+          snippet: { title: videos.get(id).title, position, resourceId: { videoId: id } },
+          status: { privacyStatus: 'public' },
+        })),
     }
   },
   '/youtube/v3/videos': (query) => ({
@@ -90,12 +95,32 @@ const ROUTES = {
   },
 }
 
+// What specs call to change the fake YouTube mid-test (POST, on the host).
+const CONTROL_ROUTES = {
+  // `?playlist=<id>&video=<id>`: the playlist stops listing the video.
+  '/__remove': (query) => {
+    const playlistId = query.get('playlist')
+    removedFromPlaylists.set(
+      playlistId,
+      (removedFromPlaylists.get(playlistId) ?? new Set()).add(query.get('video')),
+    )
+  },
+  // Every playlist lists all its videos again.
+  '/__reset': () => removedFromPlaylists.clear(),
+}
+
 function channelOf(videoId) {
   return CATALOGUE.channels.find((channel) => channel.videos.includes(videoId))
 }
 
 createServer((request, response) => {
   const url = new URL(request.url, `http://localhost:${PORT}`)
+  const control = request.method === 'POST' ? CONTROL_ROUTES[url.pathname] : undefined
+  if (control) {
+    control(url.searchParams)
+    response.writeHead(204).end()
+    return
+  }
   const route = ROUTES[url.pathname]
   if (route) {
     response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(route(url.searchParams)))

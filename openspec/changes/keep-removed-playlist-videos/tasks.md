@@ -20,12 +20,12 @@
 
 ## End to end
 
-- [ ] Fake YouTube playlist changes: add a fixture playlist with two videos to `e2e-tests/fake-youtube/catalogue.json` (exported by name in `e2e-tests/helpers/fakeYoutube.js`), a control route on `e2e-tests/fake-youtube/youtube-stub.js` that takes a video out of a fixture playlist's `playlistItems` listing and one that undoes every change, a helper calling them, and the reset run before each test in `e2e-tests/helpers/fixtures.js`. Document them in `e2e-tests/README.md`. Done when an existing e2e spec still passes and the stub, called by hand, lists the playlist without the video until reset.
-- [ ] `e2e-tests/tests/keepRemovedVideos.spec.js`: `keep videos removed from YouTube: a removed video stays kept, and turning it off removes it`.
+- [x] Fake YouTube playlist changes: add a fixture playlist with two videos to `e2e-tests/fake-youtube/catalogue.json` (exported by name in `e2e-tests/helpers/fakeYoutube.js`), a control route on `e2e-tests/fake-youtube/youtube-stub.js` that takes a video out of a fixture playlist's `playlistItems` listing and one that undoes every change, a helper calling them, and the reset run before each test in `e2e-tests/helpers/fixtures.js`. Document them in `e2e-tests/README.md`. Done when an existing e2e spec still passes and the stub, called by hand, lists the playlist without the video until reset.
+- [x] `e2e-tests/tests/keepRemovedVideos.spec.js`: `keep videos removed from YouTube: a removed video stays kept, and turning it off removes it`.
 
 ## Documentation
 
-- [ ] README.md: next to the favorites line, say a playlist can keep every downloaded video that leaves its YouTube playlist ("Keep videos removed from YouTube" in its settings), and that Discard deletes a kept video.
+- [x] README.md: next to the favorites line, say a playlist can keep every downloaded video that leaves its YouTube playlist ("Keep videos removed from YouTube" in its settings), and that Discard deletes a kept video.
 
 ## Verification
 

@@ -233,6 +233,14 @@
       ]
     },
     {
+      "id": "PLyarrtubeFixtureKeep",
+      "title": "keep",
+      "videos": [
+        "yarrtube002",
+        "yarrtube003"
+      ]
+    },
+    {
       "id": "PLyarrtubeFixtureSearch01",
       "title": "Search 01",
       "videos": []
