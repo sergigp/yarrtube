@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { Link, Route, Routes } from 'react-router-dom'
 import { PlaylistDetail } from './PlaylistDetail'
 import { queryKeys } from '@/api/queries'
+import type { Video } from '@/api/types'
 import {
   aCategory,
   aCategoryList,
@@ -260,7 +261,7 @@ describe('PlaylistDetail', () => {
 
   describe('unfavoriting a kept video in a playlist keeping removed videos', () => {
     const keeping = aPlaylist({ id: 'PL1', keep_removed_videos: true })
-    const keptVideo = (overrides = {}) =>
+    const keptVideo = (overrides: Partial<Video> = {}) =>
       aVideo({
         id: 'k1',
         title: 'Old talk',

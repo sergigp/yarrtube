@@ -487,7 +487,7 @@ impl PlaylistVideoReconciler {
     }
 
     /// Every stored video whose YouTube id is not in `current_youtube_ids`:
-    /// a favorite is kept, placed after `last_listed_position` in its
+    /// one that stays (`stays_now`) is kept, placed after `last_listed_position` in its
     /// previous order, keeping its episode number; any other is removed (see
     /// `remove_video`). Returns how many were removed.
     fn keep_or_remove_videos_not_in(
@@ -497,16 +497,16 @@ impl PlaylistVideoReconciler {
         current_youtube_ids: &HashSet<&str>,
         last_listed_position: i64,
     ) -> anyhow::Result<usize> {
-        let (favorites, others): (Vec<_>, Vec<_>) = stored_videos
+        let (staying, others): (Vec<_>, Vec<_>) = stored_videos
             .iter()
             .filter(|(_, video)| !current_youtube_ids.contains(video.youtube_id.as_str()))
             .map(|(pv, video)| Ok((pv, video, self.stays_now(playlist, video)?)))
             .collect::<anyhow::Result<Vec<_>>>()?
             .into_iter()
-            .partition(|(_, _, favorite)| *favorite);
+            .partition(|(_, _, stays)| *stays);
         let now = self.clock.now();
         (last_listed_position + 1..)
-            .zip(favorites)
+            .zip(staying)
             .try_for_each(|(position, (pv, _, _))| {
                 self.playlist_video_repository
                     .save(&pv.clone().keep(position, now))
@@ -549,13 +549,16 @@ impl PlaylistVideoReconciler {
     }
 
     /// Whether `video` stays though unlisted, by the pass's copy or the one
-    /// stored now (it may have been favorited, discarded or downloaded since).
+    /// stored now (it may have been favorited or downloaded since).
     fn stays_now(&self, playlist: &Playlist, video: &Video) -> anyhow::Result<bool> {
-        let stored = self.video_repository.find(&video.id)?;
-        Ok([Some(video), stored.as_ref()]
-            .into_iter()
-            .flatten()
-            .any(|v| v.stays_when_unlisted(playlist.keep_removed_videos)))
+        let keep_downloaded = playlist.keep_removed_videos;
+        if video.stays_when_unlisted(keep_downloaded) {
+            return Ok(true);
+        }
+        Ok(self
+            .video_repository
+            .find(&video.id)?
+            .is_some_and(|stored| stored.stays_when_unlisted(keep_downloaded)))
     }
 
     /// Remembers a Discarded video being removed, so the playlist never adds
