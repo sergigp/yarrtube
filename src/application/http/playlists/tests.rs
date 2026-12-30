@@ -3078,6 +3078,166 @@ async fn it_should_fail_to_update_an_unknown_playlist() {
 }
 
 #[tokio::test]
+async fn it_should_create_a_playlist_not_keeping_removed_videos() {
+    let db = TestDatabase::new();
+    let playlist_repository = Arc::new(SqlitePlaylistRepository::new(db.database()));
+    let playlist_creator = PlaylistCreator::new(
+        playlist_repository.clone(),
+        Arc::new(FakeYoutubePlaylistRepository {
+            resolved: Some(resolved_playlist()),
+        }),
+        event_publisher(&db),
+        Arc::new(FixedClock(fixed_timestamp())),
+        Arc::new(SqlitePreferencesRepository::new(db.database())),
+    );
+
+    let response = create(playlist_creator, create_request("PL1")).await;
+
+    assert_eq!(
+        response,
+        Ok((
+            StatusCode::CREATED,
+            PlaylistResponse {
+                keep_removed_videos: false,
+                ..playlist_response("PL1", DEFAULT_PATH)
+            }
+        ))
+    );
+    assert_eq!(
+        playlist_repository.list().unwrap(),
+        vec![playlist("PL1", DEFAULT_PATH).with_keep_removed_videos(false)]
+    );
+}
+
+#[tokio::test]
+async fn it_should_list_playlists_with_their_keep_removed_videos_setting() {
+    let db = TestDatabase::new();
+    let playlist_repository = Arc::new(SqlitePlaylistRepository::new(db.database()));
+    playlist_repository
+        .insert(&playlist("PL1", DEFAULT_PATH).with_keep_removed_videos(true))
+        .unwrap();
+    let playlist_view_searcher = PlaylistViewSearcher::new(
+        playlist_repository,
+        Arc::new(SqlitePlaylistVideoRepository::new(db.database())),
+        Arc::new(SqliteVideoRepository::new(db.database())),
+        Arc::new(SqliteTaskRepository::new(
+            db.database(),
+            Arc::new(FixedClock(fixed_timestamp())),
+        )),
+        Arc::new(SqliteEventRepository::new(
+            db.database(),
+            Arc::new(FixedClock(fixed_timestamp())),
+        )),
+        "/videos",
+        Arc::new(FixedClock(fixed_timestamp())),
+    );
+
+    let response = list(playlist_view_searcher).await;
+
+    assert_eq!(
+        response,
+        Ok(vec![PlaylistListItemResponse {
+            keep_removed_videos: true,
+            ..playlist_list_item_response("PL1", DEFAULT_PATH)
+        }])
+    );
+}
+
+#[tokio::test]
+async fn it_should_turn_on_keeping_removed_videos_of_a_playlist() {
+    let db = TestDatabase::new();
+    let playlist_repository = Arc::new(SqlitePlaylistRepository::new(db.database()));
+    playlist_repository
+        .insert(&playlist("PL1", DEFAULT_PATH))
+        .unwrap();
+    let playlist_updater = PlaylistUpdater::new(
+        playlist_repository.clone(),
+        Arc::new(SqliteTaskRepository::new(
+            db.database(),
+            Arc::new(FixedClock(fixed_timestamp())),
+        )),
+        Arc::new(FixedClock(fixed_timestamp())),
+        Arc::new(SqlitePreferencesRepository::new(db.database())),
+    );
+
+    let request = UpdatePlaylistRequest {
+        keep_removed_videos: Some(true),
+        ..empty_update_request()
+    };
+    let response = update(playlist_updater, "PL1", request).await;
+
+    assert_eq!(
+        response,
+        Ok(PlaylistResponse {
+            keep_removed_videos: true,
+            ..playlist_response("PL1", DEFAULT_PATH)
+        })
+    );
+    assert_eq!(
+        playlist_repository.list().unwrap(),
+        vec![playlist("PL1", DEFAULT_PATH).with_keep_removed_videos(true)]
+    );
+}
+
+#[tokio::test]
+async fn it_should_turn_off_keeping_removed_videos_of_a_playlist() {
+    let db = TestDatabase::new();
+    let playlist_repository = Arc::new(SqlitePlaylistRepository::new(db.database()));
+    let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
+    let playlist_video_repository = Arc::new(SqlitePlaylistVideoRepository::new(db.database()));
+    playlist_repository
+        .insert(&playlist("PL1", DEFAULT_PATH).with_keep_removed_videos(true))
+        .unwrap();
+    let kept_video = Video::create(
+        YoutubeVideoId::new("vidK").unwrap(),
+        "Kept",
+        fixed_timestamp(),
+    );
+    video_repository.insert(&kept_video).unwrap();
+    playlist_video_repository
+        .save(
+            &PlaylistVideo::create(
+                PlaylistId::new("PL1").unwrap(),
+                kept_video.id.clone(),
+                0,
+                fixed_timestamp(),
+            )
+            .keep(1, fixed_timestamp()),
+        )
+        .unwrap();
+    let kept_rows = playlist_video_repository
+        .list_for_playlist(&PlaylistId::new("PL1").unwrap())
+        .unwrap();
+    let playlist_updater = PlaylistUpdater::new(
+        playlist_repository.clone(),
+        Arc::new(SqliteTaskRepository::new(
+            db.database(),
+            Arc::new(FixedClock(fixed_timestamp())),
+        )),
+        Arc::new(FixedClock(fixed_timestamp())),
+        Arc::new(SqlitePreferencesRepository::new(db.database())),
+    );
+
+    let request = UpdatePlaylistRequest {
+        keep_removed_videos: Some(false),
+        ..empty_update_request()
+    };
+    let response = update(playlist_updater, "PL1", request).await;
+
+    assert_eq!(response, Ok(playlist_response("PL1", DEFAULT_PATH)));
+    assert_eq!(
+        playlist_repository.list().unwrap(),
+        vec![playlist("PL1", DEFAULT_PATH)]
+    );
+    assert_eq!(
+        playlist_video_repository
+            .list_for_playlist(&PlaylistId::new("PL1").unwrap())
+            .unwrap(),
+        kept_rows
+    );
+}
+
+#[tokio::test]
 async fn it_should_fail_to_update_if_nothing_to_change() {
     let request = empty_update_request();
 
@@ -3086,7 +3246,7 @@ async fn it_should_fail_to_update_if_nothing_to_change() {
     assert_eq!(
         response,
         Err(ApiError::bad_request(
-            "Request must change exclude from home, hide unwatched count, the reconcile interval, summaries or categorization"
+            "Request must change exclude from home, hide unwatched count, the reconcile interval, summaries, categorization or keep removed videos"
         ))
     );
 }

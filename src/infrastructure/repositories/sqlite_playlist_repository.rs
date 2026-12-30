@@ -331,6 +331,19 @@ mod tests {
     }
 
     #[test]
+    fn it_should_round_trip_the_playlists_keep_removed_videos_setting() {
+        let repo = repo();
+        let playlist = playlist("PL1", "First").with_keep_removed_videos(true);
+        repo.insert(&playlist).unwrap();
+        assert_eq!(repo.find(&playlist.id).unwrap(), Some(playlist.clone()));
+        let updated = playlist.with_keep_removed_videos(false);
+
+        repo.update(&updated).unwrap();
+
+        assert_eq!(repo.find(&updated.id).unwrap(), Some(updated));
+    }
+
+    #[test]
     fn it_should_round_trip_the_playlists_summaries_setting() {
         let repo = repo();
         let playlist = playlist("PL1", "First").with_summaries_enabled(true);
