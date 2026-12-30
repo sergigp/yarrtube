@@ -29,6 +29,6 @@
 
 ## Verification
 
-- [ ] Run `cargo build`, `scripts/run-tests.sh --lint` and `scripts/run-tests.sh --arch --web --rust --e2e`; all pass.
-- [ ] API against the real program: start `scripts/run-local.sh --port <free port> --fresh-videos`, add a playlist with `POST /api/playlists`, then `PATCH /api/playlists/{id}` with `{"keep_removed_videos": true}`; assert the response and `GET /api/playlists` show `keep_removed_videos: true`, and `PATCH` with `{}` answers 400 naming the setting. Stop the server and delete `yarrtube.sqlite3` and the fresh videos dir.
-- [ ] Dialog in a headless browser (Playwright MCP) on the same server: open the playlist's settings, assert the "Keep videos removed from YouTube" option, turn it on and save (network shows `PATCH` with `{"keep_removed_videos":true}`), reopen, turn it off, save, assert the confirmation text, cancel (no request), save again and confirm (request sent); take a screenshot of the dialog and of the confirmation.
+- [x] Run `cargo build`, `scripts/run-tests.sh --lint` and `scripts/run-tests.sh --arch --web --rust --e2e`; all pass.
+- [x] API against the real program: start `scripts/run-local.sh --port <free port> --fresh-videos`, add a playlist with `POST /api/playlists`, then `PATCH /api/playlists/{id}` with `{"keep_removed_videos": true}`; assert the response and `GET /api/playlists` show `keep_removed_videos: true`, and `PATCH` with `{}` answers 400 naming the setting. Stop the server and delete `yarrtube.sqlite3` and the fresh videos dir.
+- [x] Dialog in a headless browser (Playwright MCP) on the same server: open the playlist's settings, assert the "Keep videos removed from YouTube" option, turn it on and save (network shows `PATCH` with `{"keep_removed_videos":true}`), reopen, turn it off, save, assert the confirmation text, cancel (no request), save again and confirm (request sent); take a screenshot of the dialog and of the confirmation.

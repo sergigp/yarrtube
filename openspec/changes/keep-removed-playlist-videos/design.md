@@ -11,6 +11,7 @@
 - Assumptions: the setting is read once at the start of a pass (a change saved mid-pass applies from the next one); the turn-off confirmation is always shown when going on → off, without counting kept videos; a kept video whose file goes missing is reset for redownload by the existing healing and, no longer downloaded, is removed at the next pass.
 - Risks: a kept video re-read as Downloaded mid-pass is kept even if read In Progress (the re-read wins, as for favorites today); e2e needs a mutable fake YouTube, reset between tests.
 - Decided while building: the fake YouTube's reset isn't run before every test in `fixtures.js`: the stub is shared by all workers, so a reset before one test would undo another worker's change. A `fakeYoutube` fixture resets after the tests that changed it instead.
+- Decided while building: the API and dialog checks ran against the real program pointed at the fake YouTube stub (`YARRTUBE_YOUTUBE_API_URL`), since no real `YOUTUBE_API_KEY` is available.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams
