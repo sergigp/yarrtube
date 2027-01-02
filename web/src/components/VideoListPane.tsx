@@ -47,6 +47,8 @@ interface VideoListPaneProps<T extends Video> {
   basePathOf: (video: T) => string
   /** The name of the channel or playlist a video comes from. */
   sourceNameOf: (video: T) => string
+  /** Whether unfavoriting a video gets it removed at the next sync; absent, a kept one does. */
+  unfavoriteDeletesOf?: (video: T) => boolean
   videos: T[] | undefined
   error: Error | null
   selectedVideoId: string | null
@@ -70,6 +72,7 @@ export function VideoListPane<T extends Video>({
   noun,
   basePathOf,
   sourceNameOf,
+  unfavoriteDeletesOf,
   videos,
   error,
   selectedVideoId,
@@ -197,7 +200,9 @@ export function VideoListPane<T extends Video>({
                   }
                   favorite={{
                     favorite: video.favorite,
-                    kept: video.kept ? { sourceName: sourceNameOf(video) } : undefined,
+                    kept: (unfavoriteDeletesOf?.(video) ?? video.kept)
+                      ? { sourceName: sourceNameOf(video) }
+                      : undefined,
                   }}
                   className="mt-2"
                 />

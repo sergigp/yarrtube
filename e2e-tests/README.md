@@ -51,7 +51,12 @@ videos (a video may give when it was published relative to now, as
   items, videos, channels by handle) plus the thumbnail and avatar images,
   run on the host. The container reaches it through
   `YARRTUBE_YOUTUBE_API_URL`; the browser through `localhost` (the page
-  fixture maps the host).
+  fixture maps the host). It also takes two `POST` controls from specs,
+  on the host: `/__remove?playlist=<id>&video=<id>` takes a video out of
+  that playlist's listing (`removeFromPlaylist` in `helpers/fakeYoutube.js`)
+  and `/__reset` puts every one back. The stub is shared by all workers, so
+  a spec changes only a playlist no other spec adds (`KEEP_PLAYLIST`), and
+  the `fakeYoutube` fixture resets after any test that changed it.
 - `fake-youtube/yt-dlp`: a stand-in `yt-dlp` (a Deno script, the image ships
   Deno) mounted into the container as `YTDLP_PATH`. It answers each way the
   daemon calls `yt-dlp` the way the contract tests show the real one does.
@@ -242,6 +247,10 @@ actually loaded rather than the placeholder a broken one is swapped for.
   the syncs are doing and runs one now.
 - **Source header** (`tests/detailHeader.spec.js`): on desktop a playlist page
   shows Sync and its YouTube link as icons, every other action behind ⋮.
+- **Keep videos removed from YouTube** (`tests/keepRemovedVideos.spec.js`):
+  with the option on in a playlist's settings, a video taken out of the
+  (fake) YouTube playlist stays after a Sync, badged Kept, with its file,
+  and plays; turning the option off, confirmed, makes the next Sync remove it.
 - **Seek keys** (`tests/seekKeys.spec.js`): ← / → seek the playing video 10 s,
   with on-screen feedback.
 

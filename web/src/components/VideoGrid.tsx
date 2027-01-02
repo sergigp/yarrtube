@@ -36,6 +36,11 @@ interface VideoGridProps {
   labelOf?: (video: HomeVideo) => string | null
   /** Whether a card's video is kept by its source, which badges it "Kept". */
   keptOf?: (video: HomeVideo) => boolean
+  /**
+   * Whether unfavoriting a card's video gets it removed at the next sync, so
+   * its menu asks first; absent, a kept video does.
+   */
+  unfavoriteDeletesOf?: (video: HomeVideo) => boolean
   /** The line explaining why a card is there, below its meta line. */
   reasonOf?: (video: HomeVideo) => string | null
   /** Called once a card has been seen. */
@@ -52,6 +57,7 @@ export function VideoGrid({
   videoPathOf,
   labelOf,
   keptOf,
+  unfavoriteDeletesOf,
   reasonOf,
   onCardSeen,
   linkStateOf,
@@ -70,6 +76,7 @@ export function VideoGrid({
             : playlistPath(video.source.id)
         const age = formatAge(video.published_at)
         const kept = keptOf?.(video) ?? false
+        const unfavoriteDeletes = unfavoriteDeletesOf?.(video) ?? kept
         const reason = reasonOf?.(video)
         return (
           <CardItem
@@ -167,7 +174,7 @@ export function VideoGrid({
                   discard={{ downloaded: true }}
                   favorite={{
                     favorite: video.favorite,
-                    kept: kept ? { sourceName: video.source.name } : undefined,
+                    kept: unfavoriteDeletes ? { sourceName: video.source.name } : undefined,
                   }}
                   excludablePlaylist={
                     video.source.kind === 'playlist'

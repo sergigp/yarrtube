@@ -9,8 +9,10 @@ import { LocationLine } from './LocationLine'
 import { MoveSourceDialog } from './MoveSourceDialog'
 import { ReconcileIntervalField } from './ReconcileIntervalField'
 import { SourceAiSection } from './SourceAiSection'
+import { ConfirmDialog } from './ConfirmDialog'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
 
 interface EditPlaylistDialogProps {
   playlist: PlaylistListItem
@@ -83,16 +85,18 @@ function EditPlaylistForm({ playlist, onSave, onClose, onMoveRequest }: EditPlay
   const [summariesEnabled, setSummariesEnabled] = useState(playlist.summaries_enabled)
   const [categorizationEnabled, setCategorizationEnabled] = useState(playlist.categorization_enabled)
 
+  const [keepRemovedVideos, setKeepRemovedVideos] = useState(playlist.keep_removed_videos)
+  const [confirmingTurnOff, setConfirmingTurnOff] = useState(false)
+
   const [error, setError] = useState<Error | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const categories = useSourceCategoriesField({ kind: 'playlist', id: playlist.id })
   const withCategories = useCategoriesShown()
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  const changes = (): UpdatePlaylistRequest | null => {
     const minutes = intervalMinutes(interval)
-    if (minutes === null) return
-    const changes: UpdatePlaylistRequest = {
+    if (minutes === null) return null
+    return {
       ...(minutes !== playlist.reconcile_interval_minutes && { reconcile_interval_minutes: minutes }),
       ...(summariesEnabled !== playlist.summaries_enabled && {
         summaries_enabled: summariesEnabled,
@@ -100,20 +104,37 @@ function EditPlaylistForm({ playlist, onSave, onClose, onMoveRequest }: EditPlay
       ...(categorizationEnabled !== playlist.categorization_enabled && {
         categorization_enabled: categorizationEnabled,
       }),
+      ...(keepRemovedVideos !== playlist.keep_removed_videos && {
+        keep_removed_videos: keepRemovedVideos,
+      }),
     }
-    const changesSettings = Object.keys(changes).length > 0
-    if (!changesSettings && !categories.changed) {
+  }
+
+  /** Sends the changes and the categories, then closes; rejects with the failure. */
+  const persist = async (settings: UpdatePlaylistRequest) => {
+    if (Object.keys(settings).length > 0) {
+      await onSave(settings)
+    }
+    await categories.save()
+    onClose()
+  }
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const settings = changes()
+    if (settings === null) return
+    if (Object.keys(settings).length === 0 && !categories.changed) {
       onClose()
+      return
+    }
+    if (playlist.keep_removed_videos && !keepRemovedVideos) {
+      setConfirmingTurnOff(true)
       return
     }
     setSubmitting(true)
     setError(null)
     try {
-      if (changesSettings) {
-        await onSave(changes)
-      }
-      await categories.save()
-      onClose()
+      await persist(settings)
     } catch (err) {
       setError(err instanceof Error ? err : new Error(String(err)))
     } finally {
@@ -146,11 +167,37 @@ function EditPlaylistForm({ playlist, onSave, onClose, onMoveRequest }: EditPlay
       {withCategories && (
         <CategoryPicker value={categories.value} onChange={categories.onChange} />
       )}
+      <div className="flex items-start gap-2">
+        <input
+          id="edit-playlist-keep-removed-videos"
+          type="checkbox"
+          className="mt-0.5 size-4 shrink-0 accent-primary"
+          checked={keepRemovedVideos}
+          onChange={(event) => setKeepRemovedVideos(event.target.checked)}
+          aria-describedby="edit-playlist-keep-removed-videos-hint"
+        />
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="edit-playlist-keep-removed-videos">Keep videos removed from YouTube</Label>
+          <p id="edit-playlist-keep-removed-videos-hint" className="text-xs text-muted-foreground">
+            A downloaded video taken out of the YouTube playlist, deleted or made private stays
+            here, marked Kept.
+          </p>
+        </div>
+      </div>
 
       {error && <p className="text-sm text-destructive">{error.message}</p>}
       <Button type="submit" disabled={submitting} className="self-start">
         {submitting ? 'Saving…' : 'Save'}
       </Button>
+      <ConfirmDialog
+        open={confirmingTurnOff}
+        onOpenChange={setConfirmingTurnOff}
+        title="Stop keeping videos removed from YouTube?"
+        description="Videos kept because they left the YouTube playlist, and are not favorites, will be deleted with their files at the next sync."
+        confirmLabel="Turn off"
+        pendingLabel="Turning off…"
+        onConfirm={() => persist(changes() ?? {})}
+      />
     </form>
   )
 }

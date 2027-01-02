@@ -214,6 +214,13 @@ impl Video {
         self.favorited_at.is_some()
     }
 
+    /// Whether it stays in a source that no longer lists it: a favorite, or
+    /// a Downloaded video when `keep_downloaded`; never Unavailable or Discarded.
+    pub fn stays_when_unlisted(&self, keep_downloaded: bool) -> bool {
+        !self.is_skipped()
+            && (self.is_favorite() || keep_downloaded && self.download.is_downloaded())
+    }
+
     /// For a new copy: the favorite time of an existing copy.
     pub fn with_favorited_at(self, favorited_at: Option<DateTime<Utc>>) -> Self {
         Self {

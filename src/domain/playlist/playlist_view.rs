@@ -19,6 +19,7 @@ pub struct PlaylistView {
     pub reconcile_interval: ReconcileInterval,
     pub summaries_enabled: bool,
     pub categorization_enabled: bool,
+    pub keep_removed_videos: bool,
     pub created_at: DateTime<Utc>,
     pub unwatched_count: usize,
     pub work_in_progress: bool,

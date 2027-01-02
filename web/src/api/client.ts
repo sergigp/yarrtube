@@ -179,6 +179,7 @@ export interface UpdatePlaylistRequest {
   reconcile_interval_minutes?: number
   summaries_enabled?: boolean
   categorization_enabled?: boolean
+  keep_removed_videos?: boolean
 }
 
 /**

@@ -47,6 +47,7 @@ import { VideoListToolbar } from './VideoListToolbar'
 import { VideoGridSkeleton } from './VideoSkeletons'
 import { WatchView } from './WatchView'
 import { deleteSourceDescription } from '@/lib/sourceDelete'
+import { unfavoriteDeletesKept } from '@/lib/keptVideos'
 
 const PLAYLIST_SORTS: readonly VideoSort[] = ['playlist', 'newest', 'oldest']
 
@@ -189,6 +190,9 @@ export function PlaylistDetail() {
           selection={selection}
           basePathOf={() => playlist.path}
           sourceNameOf={() => playlist.name}
+          unfavoriteDeletesOf={(video) =>
+            unfavoriteDeletesKept(video, playlist.keep_removed_videos)
+          }
           episodeOf={(video) => video.episode}
           orderLabel="playlist order"
         />
@@ -236,6 +240,11 @@ function PlaylistBrowser({
 
   const episodes = new Map(videos.map((video) => [video.id, video.episode]))
   const kept = new Set(videos.filter((video) => video.kept).map((video) => video.id))
+  const deletesOnUnfavorite = new Set(
+    videos
+      .filter((video) => unfavoriteDeletesKept(video, playlist.keep_removed_videos))
+      .map((video) => video.id),
+  )
   const source = {
     kind: 'playlist' as const,
     id: playlist.id,
@@ -267,6 +276,7 @@ function PlaylistBrowser({
           videoPathOf={(video) => videoPathIn(playlistPath(playlist.id), video.id)}
           labelOf={(video) => episodeLabel(episodes.get(video.id))}
           keptOf={(video) => kept.has(video.id)}
+          unfavoriteDeletesOf={(video) => deletesOnUnfavorite.has(video.id)}
         />
       )}
     </>

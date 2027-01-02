@@ -31,6 +31,8 @@ pub struct UpdatePlaylistRequest {
     pub summaries_enabled: Option<bool>,
     #[serde(default)]
     pub categorization_enabled: Option<bool>,
+    #[serde(default)]
+    pub keep_removed_videos: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -57,6 +59,7 @@ pub struct PlaylistResponse {
     pub reconcile_interval_minutes: u32,
     pub summaries_enabled: bool,
     pub categorization_enabled: bool,
+    pub keep_removed_videos: bool,
     pub created_at: DateTime<Utc>,
 }
 
@@ -73,6 +76,7 @@ impl From<Playlist> for PlaylistResponse {
             reconcile_interval_minutes: playlist.reconcile_interval.minutes(),
             summaries_enabled: playlist.summaries_enabled,
             categorization_enabled: playlist.categorization_enabled,
+            keep_removed_videos: playlist.keep_removed_videos,
             created_at: playlist.created_at,
         }
     }
@@ -90,6 +94,7 @@ pub struct PlaylistListItemResponse {
     pub reconcile_interval_minutes: u32,
     pub summaries_enabled: bool,
     pub categorization_enabled: bool,
+    pub keep_removed_videos: bool,
     pub created_at: DateTime<Utc>,
     pub unwatched_count: usize,
     pub work_in_progress: bool,
@@ -110,6 +115,7 @@ impl From<PlaylistView> for PlaylistListItemResponse {
             reconcile_interval_minutes: playlist.reconcile_interval.minutes(),
             summaries_enabled: playlist.summaries_enabled,
             categorization_enabled: playlist.categorization_enabled,
+            keep_removed_videos: playlist.keep_removed_videos,
             created_at: playlist.created_at,
             unwatched_count: playlist.unwatched_count,
             work_in_progress: playlist.work_in_progress,

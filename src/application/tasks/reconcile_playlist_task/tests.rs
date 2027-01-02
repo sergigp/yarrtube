@@ -19,8 +19,8 @@ use crate::domain::show::ShowKey;
 use crate::domain::task::{ScheduledTask, TaskStatus};
 use crate::domain::video::Video;
 use crate::domain::video::{
-    DownloadFailure, EpisodeNumber, FetchedThumbnail, PlaylistEpisodeNumber, VideoId,
-    YoutubeVideoId,
+    DiscardedVideo, DownloadFailure, EpisodeNumber, FetchedThumbnail, PlaylistEpisodeNumber,
+    VideoId, YoutubeVideoId,
 };
 use crate::domain::video_category::{
     Verdict, VerdictAuthor, VideoCategories, VideoCategoryVerdict,
@@ -36,7 +36,9 @@ use crate::infrastructure::repositories::filesystem_video_file_repository::FakeV
 use crate::infrastructure::repositories::sqlite_category_repository::SqliteCategoryRepository;
 
 use crate::infrastructure::repositories::sqlite_channel_video_repository::SqliteChannelVideoRepository;
-use crate::infrastructure::repositories::sqlite_discarded_video_repository::SqliteDiscardedVideoRepository;
+use crate::infrastructure::repositories::sqlite_discarded_video_repository::{
+    DiscardedVideoRepository, SqliteDiscardedVideoRepository,
+};
 use crate::infrastructure::repositories::sqlite_playlist_repository::{
     PlaylistRepository, SqlitePlaylistRepository,
 };
@@ -2248,6 +2250,539 @@ fn it_should_store_a_new_playlist_copy_of_a_favorite_as_a_favorite() {
             .collect::<Vec<_>>(),
         vec![Some(favorited_at), Some(favorited_at)]
     );
+}
+
+#[test]
+fn it_should_keep_a_downloaded_video_removed_from_a_playlist_keeping_removed_videos() {
+    let db = TestDatabase::new();
+    let playlist_repository = Arc::new(SqlitePlaylistRepository::new(db.database()));
+    let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
+    let playlist_video_repository = Arc::new(SqlitePlaylistVideoRepository::new(db.database()));
+    let event_repository =
+        SqliteEventRepository::new(db.database(), Arc::new(FixedClock(fixed_timestamp())));
+    playlist_repository.insert(&keeping_playlist(4)).unwrap();
+    let listed = playlist_episode("vidA", "A", 3);
+    let removed = downloaded_playlist_episode("vidD", "D", 4);
+    let stored = [
+        save_playlist_video(
+            video_repository.as_ref(),
+            playlist_video_repository.as_ref(),
+            &listed,
+            0,
+        ),
+        save_playlist_video(
+            video_repository.as_ref(),
+            playlist_video_repository.as_ref(),
+            &removed,
+            1,
+        ),
+    ];
+    let task = ReconcilePlaylistTask::new(playlist_video_reconciler(
+        &db,
+        playlist_repository.clone(),
+        video_repository.clone(),
+        playlist_video_repository.clone(),
+        vec![playlist_item("vidA", "A", 0)],
+        Arc::new(SqliteTaskRepository::new(
+            db.database(),
+            Arc::new(FixedClock(fixed_timestamp())),
+        )),
+        Arc::new(FakeVideoFileRepository::default()),
+    ));
+
+    let result = run(&task, &task_for("PL1"));
+
+    assert_eq!(result, Ok(TaskOutcome::Done));
+    assert_eq!(video_repository.list().unwrap(), vec![listed, removed]);
+    assert_eq!(
+        playlist_video_repository
+            .list_for_playlist(&playlist_id())
+            .unwrap(),
+        vec![
+            stored[0].clone(),
+            PlaylistVideo {
+                kept: true,
+                ..stored[1].clone()
+            }
+        ]
+    );
+    assert_eq!(event_repository.list_eligible().unwrap(), vec![]);
+}
+
+#[test]
+fn it_should_keep_a_video_kept_by_the_playlist_across_later_passes() {
+    let db = TestDatabase::new();
+    let playlist_repository = Arc::new(SqlitePlaylistRepository::new(db.database()));
+    let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
+    let playlist_video_repository = Arc::new(SqlitePlaylistVideoRepository::new(db.database()));
+    let event_repository =
+        SqliteEventRepository::new(db.database(), Arc::new(FixedClock(fixed_timestamp())));
+    playlist_repository.insert(&keeping_playlist(4)).unwrap();
+    let removed = downloaded_playlist_episode("vidD", "D", 4);
+    let stored = save_playlist_video(
+        video_repository.as_ref(),
+        playlist_video_repository.as_ref(),
+        &removed,
+        0,
+    );
+    let task = ReconcilePlaylistTask::new(playlist_video_reconciler(
+        &db,
+        playlist_repository.clone(),
+        video_repository.clone(),
+        playlist_video_repository.clone(),
+        vec![],
+        Arc::new(SqliteTaskRepository::new(
+            db.database(),
+            Arc::new(FixedClock(fixed_timestamp())),
+        )),
+        Arc::new(FakeVideoFileRepository::default()),
+    ));
+    run(&task, &task_for("PL1")).unwrap();
+    let after_first_pass = playlist_video_repository
+        .list_for_playlist(&playlist_id())
+        .unwrap();
+
+    let result = run(&task, &task_for("PL1"));
+
+    assert_eq!(result, Ok(TaskOutcome::Done));
+    assert_eq!(video_repository.list().unwrap(), vec![removed]);
+    assert_eq!(
+        playlist_video_repository
+            .list_for_playlist(&playlist_id())
+            .unwrap(),
+        after_first_pass
+    );
+    assert_eq!(
+        after_first_pass,
+        vec![PlaylistVideo {
+            kept: true,
+            ..stored
+        }]
+    );
+    assert_eq!(event_repository.list_eligible().unwrap(), vec![]);
+}
+
+#[test]
+fn it_should_list_a_video_kept_by_the_playlist_again_once_back_on_youtube() {
+    let db = TestDatabase::new();
+    let playlist_repository = Arc::new(SqlitePlaylistRepository::new(db.database()));
+    let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
+    let playlist_video_repository = Arc::new(SqlitePlaylistVideoRepository::new(db.database()));
+    let event_repository =
+        SqliteEventRepository::new(db.database(), Arc::new(FixedClock(fixed_timestamp())));
+    playlist_repository.insert(&keeping_playlist(4)).unwrap();
+    let kept = downloaded_playlist_episode("vidK", "Kept", 4);
+    let stored = save_playlist_video(
+        video_repository.as_ref(),
+        playlist_video_repository.as_ref(),
+        &kept,
+        3,
+    );
+    playlist_video_repository
+        .save(&PlaylistVideo {
+            kept: true,
+            ..stored
+        })
+        .unwrap();
+    let task = ReconcilePlaylistTask::new(playlist_video_reconciler(
+        &db,
+        playlist_repository.clone(),
+        video_repository.clone(),
+        playlist_video_repository.clone(),
+        vec![playlist_item("vidK", "Kept", 1)],
+        Arc::new(SqliteTaskRepository::new(
+            db.database(),
+            Arc::new(FixedClock(fixed_timestamp())),
+        )),
+        Arc::new(FakeVideoFileRepository::default()),
+    ));
+
+    let result = run(&task, &task_for("PL1"));
+
+    assert_eq!(result, Ok(TaskOutcome::Done));
+    assert_eq!(video_repository.list().unwrap(), vec![kept]);
+    assert_eq!(
+        playlist_youtube_ids(&video_repository, &playlist_video_repository),
+        vec![("vidK".to_string(), 1, false)]
+    );
+    assert_eq!(event_repository.list_eligible().unwrap(), vec![]);
+}
+
+#[test]
+fn it_should_keep_an_unfavorited_downloaded_video_if_playlist_keeps_removed_videos() {
+    let db = TestDatabase::new();
+    let playlist_repository = Arc::new(SqlitePlaylistRepository::new(db.database()));
+    let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
+    let playlist_video_repository = Arc::new(SqlitePlaylistVideoRepository::new(db.database()));
+    let event_repository =
+        SqliteEventRepository::new(db.database(), Arc::new(FixedClock(fixed_timestamp())));
+    playlist_repository.insert(&keeping_playlist(4)).unwrap();
+    let unfavorited = downloaded_playlist_episode("vidK", "Kept", 4);
+    let stored = save_playlist_video(
+        video_repository.as_ref(),
+        playlist_video_repository.as_ref(),
+        &unfavorited,
+        0,
+    );
+    playlist_video_repository
+        .save(&PlaylistVideo {
+            kept: true,
+            ..stored
+        })
+        .unwrap();
+    let task = ReconcilePlaylistTask::new(playlist_video_reconciler(
+        &db,
+        playlist_repository.clone(),
+        video_repository.clone(),
+        playlist_video_repository.clone(),
+        vec![],
+        Arc::new(SqliteTaskRepository::new(
+            db.database(),
+            Arc::new(FixedClock(fixed_timestamp())),
+        )),
+        Arc::new(FakeVideoFileRepository::default()),
+    ));
+
+    let result = run(&task, &task_for("PL1"));
+
+    assert_eq!(result, Ok(TaskOutcome::Done));
+    assert_eq!(video_repository.list().unwrap(), vec![unfavorited]);
+    assert_eq!(
+        playlist_youtube_ids(&video_repository, &playlist_video_repository),
+        vec![("vidK".to_string(), 0, true)]
+    );
+    assert_eq!(event_repository.list_eligible().unwrap(), vec![]);
+}
+
+#[test]
+fn it_should_keep_a_downloaded_video_that_became_private_if_playlist_keeps_removed_videos() {
+    let db = TestDatabase::new();
+    let playlist_repository = Arc::new(SqlitePlaylistRepository::new(db.database()));
+    let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
+    let playlist_video_repository = Arc::new(SqlitePlaylistVideoRepository::new(db.database()));
+    let event_repository =
+        SqliteEventRepository::new(db.database(), Arc::new(FixedClock(fixed_timestamp())));
+    playlist_repository.insert(&keeping_playlist(2)).unwrap();
+    // The listing leaves private items out, so `vidB` just stops being listed.
+    let listed = downloaded_playlist_episode("vidA", "A", 1);
+    let private = downloaded_playlist_episode("vidB", "B", 2);
+    save_playlist_video(
+        video_repository.as_ref(),
+        playlist_video_repository.as_ref(),
+        &listed,
+        0,
+    );
+    save_playlist_video(
+        video_repository.as_ref(),
+        playlist_video_repository.as_ref(),
+        &private,
+        1,
+    );
+    let task = ReconcilePlaylistTask::new(playlist_video_reconciler(
+        &db,
+        playlist_repository.clone(),
+        video_repository.clone(),
+        playlist_video_repository.clone(),
+        vec![playlist_item("vidA", "A", 0)],
+        Arc::new(SqliteTaskRepository::new(
+            db.database(),
+            Arc::new(FixedClock(fixed_timestamp())),
+        )),
+        Arc::new(FakeVideoFileRepository::default()),
+    ));
+
+    let result = run(&task, &task_for("PL1"));
+
+    assert_eq!(result, Ok(TaskOutcome::Done));
+    assert_eq!(video_repository.list().unwrap(), vec![listed, private]);
+    assert_eq!(
+        playlist_youtube_ids(&video_repository, &playlist_video_repository),
+        vec![
+            ("vidA".to_string(), 0, false),
+            ("vidB".to_string(), 1, true)
+        ]
+    );
+    assert_eq!(event_repository.list_eligible().unwrap(), vec![]);
+}
+
+#[test]
+fn it_should_remove_a_video_not_downloaded_yet_if_playlist_keeps_removed_videos() {
+    let db = TestDatabase::new();
+    let playlist_repository = Arc::new(SqlitePlaylistRepository::new(db.database()));
+    let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
+    let playlist_video_repository = Arc::new(SqlitePlaylistVideoRepository::new(db.database()));
+    let event_repository =
+        SqliteEventRepository::new(db.database(), Arc::new(FixedClock(fixed_timestamp())));
+    playlist_repository.insert(&keeping_playlist(1)).unwrap();
+    let pending = playlist_episode("vidP", "Pending", 1);
+    save_playlist_video(
+        video_repository.as_ref(),
+        playlist_video_repository.as_ref(),
+        &pending,
+        0,
+    );
+    let task = ReconcilePlaylistTask::new(playlist_video_reconciler(
+        &db,
+        playlist_repository.clone(),
+        video_repository.clone(),
+        playlist_video_repository.clone(),
+        vec![],
+        Arc::new(SqliteTaskRepository::new(
+            db.database(),
+            Arc::new(FixedClock(fixed_timestamp())),
+        )),
+        Arc::new(FakeVideoFileRepository::default()),
+    ));
+
+    let result = run(&task, &task_for("PL1"));
+
+    assert_eq!(result, Ok(TaskOutcome::Done));
+    assert_eq!(video_repository.list().unwrap(), vec![]);
+    assert_eq!(
+        event_repository.list_eligible().unwrap(),
+        vec![pending_event(
+            1,
+            DomainEvent::VideoRemovedFromPlaylist(VideoRemovedFromPlaylist {
+                playlist_id: "PL1".to_string(),
+                video_id: pending.id.as_str().to_string(),
+                title: "Pending".to_string(),
+                filename: None,
+                thumbnail_filename: None,
+                subtitle_filename: None,
+                was_downloaded: false,
+            })
+        )]
+    );
+}
+
+#[test]
+fn it_should_remove_an_unavailable_video_if_playlist_keeps_removed_videos() {
+    let db = TestDatabase::new();
+    let playlist_repository = Arc::new(SqlitePlaylistRepository::new(db.database()));
+    let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
+    let playlist_video_repository = Arc::new(SqlitePlaylistVideoRepository::new(db.database()));
+    let event_repository =
+        SqliteEventRepository::new(db.database(), Arc::new(FixedClock(fixed_timestamp())));
+    playlist_repository.insert(&keeping_playlist(1)).unwrap();
+    let unavailable = playlist_episode("vidU", "Taken down", 1).mark_unavailable(
+        &DownloadFailure::new("This video has been removed for a copyright claim."),
+        fixed_timestamp(),
+    );
+    save_playlist_video(
+        video_repository.as_ref(),
+        playlist_video_repository.as_ref(),
+        &unavailable,
+        0,
+    );
+    let task = ReconcilePlaylistTask::new(playlist_video_reconciler(
+        &db,
+        playlist_repository.clone(),
+        video_repository.clone(),
+        playlist_video_repository.clone(),
+        vec![],
+        Arc::new(SqliteTaskRepository::new(
+            db.database(),
+            Arc::new(FixedClock(fixed_timestamp())),
+        )),
+        Arc::new(FakeVideoFileRepository::default()),
+    ));
+
+    let result = run(&task, &task_for("PL1"));
+
+    assert_eq!(result, Ok(TaskOutcome::Done));
+    assert_eq!(video_repository.find(&unavailable.id).unwrap(), None);
+    assert_eq!(
+        playlist_video_repository
+            .list_for_playlist(&playlist_id())
+            .unwrap(),
+        vec![]
+    );
+    assert_eq!(
+        event_repository.list_eligible().unwrap(),
+        vec![pending_event(
+            1,
+            DomainEvent::VideoRemovedFromPlaylist(VideoRemovedFromPlaylist {
+                playlist_id: "PL1".to_string(),
+                video_id: unavailable.id.as_str().to_string(),
+                title: "Taken down".to_string(),
+                filename: None,
+                thumbnail_filename: None,
+                subtitle_filename: None,
+                was_downloaded: false,
+            })
+        )]
+    );
+}
+
+#[test]
+fn it_should_remove_and_remember_a_discarded_video_if_playlist_keeps_removed_videos() {
+    let db = TestDatabase::new();
+    let playlist_repository = Arc::new(SqlitePlaylistRepository::new(db.database()));
+    let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
+    let playlist_video_repository = Arc::new(SqlitePlaylistVideoRepository::new(db.database()));
+    let event_repository =
+        SqliteEventRepository::new(db.database(), Arc::new(FixedClock(fixed_timestamp())));
+    let discarded_video_repository = SqliteDiscardedVideoRepository::new(db.database());
+    playlist_repository.insert(&keeping_playlist(2)).unwrap();
+    let discarded = downloaded_playlist_episode("vidX", "X", 1)
+        .discard(fixed_timestamp())
+        .unwrap();
+    let kept_then_discarded = downloaded_playlist_episode("vidY", "Y", 2)
+        .discard(fixed_timestamp())
+        .unwrap();
+    save_playlist_video(
+        video_repository.as_ref(),
+        playlist_video_repository.as_ref(),
+        &discarded,
+        0,
+    );
+    let stored = save_playlist_video(
+        video_repository.as_ref(),
+        playlist_video_repository.as_ref(),
+        &kept_then_discarded,
+        1,
+    );
+    playlist_video_repository
+        .save(&PlaylistVideo {
+            kept: true,
+            ..stored
+        })
+        .unwrap();
+    let task = ReconcilePlaylistTask::new(playlist_video_reconciler(
+        &db,
+        playlist_repository.clone(),
+        video_repository.clone(),
+        playlist_video_repository.clone(),
+        vec![],
+        Arc::new(SqliteTaskRepository::new(
+            db.database(),
+            Arc::new(FixedClock(fixed_timestamp())),
+        )),
+        Arc::new(FakeVideoFileRepository::default()),
+    ));
+
+    let result = run(&task, &task_for("PL1"));
+
+    assert_eq!(result, Ok(TaskOutcome::Done));
+    assert_eq!(video_repository.list().unwrap(), vec![]);
+    assert_eq!(
+        discarded_video_repository
+            .list(&ShowKey::Playlist(playlist_id()))
+            .unwrap(),
+        ["vidX", "vidY"]
+            .map(|youtube_id| DiscardedVideo::new(
+                ShowKey::Playlist(playlist_id()),
+                YoutubeVideoId::new(youtube_id).unwrap(),
+                fixed_timestamp(),
+            ))
+            .to_vec()
+    );
+    assert_eq!(
+        event_repository.list_eligible().unwrap(),
+        vec![
+            pending_event(
+                1,
+                DomainEvent::VideoRemovedFromPlaylist(VideoRemovedFromPlaylist {
+                    playlist_id: "PL1".to_string(),
+                    video_id: discarded.id.as_str().to_string(),
+                    title: "X".to_string(),
+                    filename: None,
+                    thumbnail_filename: None,
+                    subtitle_filename: None,
+                    was_downloaded: false,
+                })
+            ),
+            pending_event(
+                2,
+                DomainEvent::VideoRemovedFromPlaylist(VideoRemovedFromPlaylist {
+                    playlist_id: "PL1".to_string(),
+                    video_id: kept_then_discarded.id.as_str().to_string(),
+                    title: "Y".to_string(),
+                    filename: None,
+                    thumbnail_filename: None,
+                    subtitle_filename: None,
+                    was_downloaded: false,
+                })
+            )
+        ]
+    );
+}
+
+#[test]
+fn it_should_remove_kept_videos_not_favorite_once_playlist_stops_keeping_removed_videos() {
+    let db = TestDatabase::new();
+    let playlist_repository = Arc::new(SqlitePlaylistRepository::new(db.database()));
+    let video_repository = Arc::new(SqliteVideoRepository::new(db.database()));
+    let playlist_video_repository = Arc::new(SqlitePlaylistVideoRepository::new(db.database()));
+    let event_repository =
+        SqliteEventRepository::new(db.database(), Arc::new(FixedClock(fixed_timestamp())));
+    playlist_repository
+        .insert(&Playlist {
+            last_episode: Some(PlaylistEpisodeNumber::new(2).unwrap()),
+            ..playlist("PL1")
+        })
+        .unwrap();
+    let released = downloaded_playlist_episode("vidA", "A", 1);
+    let favorite_kept = favorite(downloaded_playlist_episode("vidB", "B", 2));
+    for (position, video) in [(0, &released), (1, &favorite_kept)] {
+        let stored = save_playlist_video(
+            video_repository.as_ref(),
+            playlist_video_repository.as_ref(),
+            video,
+            position,
+        );
+        playlist_video_repository
+            .save(&PlaylistVideo {
+                kept: true,
+                ..stored
+            })
+            .unwrap();
+    }
+    let task = ReconcilePlaylistTask::new(playlist_video_reconciler(
+        &db,
+        playlist_repository.clone(),
+        video_repository.clone(),
+        playlist_video_repository.clone(),
+        vec![],
+        Arc::new(SqliteTaskRepository::new(
+            db.database(),
+            Arc::new(FixedClock(fixed_timestamp())),
+        )),
+        Arc::new(FakeVideoFileRepository::default()),
+    ));
+
+    let result = run(&task, &task_for("PL1"));
+
+    assert_eq!(result, Ok(TaskOutcome::Done));
+    assert_eq!(video_repository.list().unwrap(), vec![favorite_kept]);
+    assert_eq!(
+        playlist_youtube_ids(&video_repository, &playlist_video_repository),
+        vec![("vidB".to_string(), 0, true)]
+    );
+    assert_eq!(
+        event_repository.list_eligible().unwrap(),
+        vec![pending_event(
+            1,
+            DomainEvent::VideoRemovedFromPlaylist(VideoRemovedFromPlaylist {
+                playlist_id: "PL1".to_string(),
+                video_id: released.id.as_str().to_string(),
+                title: "A".to_string(),
+                filename: Some("Season 1/S01E001 - A.mp4".to_string()),
+                thumbnail_filename: Some("Season 1/S01E001 - A.jpg".to_string()),
+                subtitle_filename: None,
+                was_downloaded: true,
+            })
+        )]
+    );
+}
+
+/// A playlist keeping its downloaded videos once YouTube no longer lists
+/// them, that has numbered up to `last_episode`.
+fn keeping_playlist(last_episode: u32) -> Playlist {
+    Playlist {
+        last_episode: Some(PlaylistEpisodeNumber::new(last_episode).unwrap()),
+        ..playlist("PL1").with_keep_removed_videos(true)
+    }
 }
 
 /// Builds a reconciler around the repositories and fakes a test seeds,

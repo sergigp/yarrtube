@@ -29,7 +29,7 @@ use dto::{
 };
 
 const MISSING_PATH: &str = "Playlist path must not be empty";
-const NOTHING_TO_UPDATE: &str = "Request must change exclude from home, hide unwatched count, the reconcile interval, summaries or categorization";
+const NOTHING_TO_UPDATE: &str = "Request must change exclude from home, hide unwatched count, the reconcile interval, summaries, categorization or keep removed videos";
 
 pub async fn create_playlist(
     State(playlist_creator): State<PlaylistCreator>,
@@ -137,6 +137,7 @@ pub async fn update_playlist(
             .transpose()?,
         summaries_enabled: request.summaries_enabled,
         categorization_enabled: request.categorization_enabled,
+        keep_removed_videos: request.keep_removed_videos,
     };
     if change.is_empty() {
         return Err(ApiError::bad_request(NOTHING_TO_UPDATE));

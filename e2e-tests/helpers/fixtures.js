@@ -2,6 +2,7 @@ import { test as base, expect } from '@playwright/test'
 import { recordApiRoute } from './routeCoverage.js'
 import { libraryPath } from './library.js'
 import { resetPlexStub } from './plex.js'
+import { restorePlaylists } from './fakeYoutube.js'
 import { existsSync } from 'node:fs'
 import { startDaemon } from './daemon.js'
 
@@ -120,6 +121,17 @@ export const test = base.extend({
     },
     { auto: true },
   ],
+
+  // Puts back what the test took out of the fake YouTube's playlists. The
+  // stub is shared by every worker, so only a test that changed it resets it
+  // (a reset before each test would undo another worker's change).
+  fakeYoutube: async ({ request }, use) => {
+    const changes = { changed: false }
+    await use(changes)
+    if (changes.changed) {
+      await restorePlaylists(request)
+    }
+  },
 
   page: async ({ page, expectedApiErrors, consoleErrorAllowlist }, use) => {
     // The fake YouTube hands out image URLs on the host the daemon's container

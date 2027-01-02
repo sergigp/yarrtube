@@ -124,6 +124,7 @@ impl PlaylistViewSearcher {
             reconcile_interval: playlist.reconcile_interval,
             summaries_enabled: playlist.summaries_enabled,
             categorization_enabled: playlist.categorization_enabled,
+            keep_removed_videos: playlist.keep_removed_videos,
             created_at: playlist.created_at,
             last_synced_at: playlist.last_synced_at,
             favorite_count: videos

@@ -233,7 +233,7 @@ Every stored playlist SHALL have a reconcile interval: a whole number of minutes
 - **THEN** every such playlist has a reconcile interval of 180 minutes
 
 ### Requirement: Update Playlist Settings
-The system SHALL provide an HTTP endpoint that changes whether a previously created playlist, identified by its ID, is excluded from home, whether its unwatched count is hidden, its reconcile interval, whether its videos are summarized and/or whether they are categorized, given an optional `exclude_from_home` boolean, an optional `hide_unwatched_count` boolean, an optional `reconcile_interval_minutes`, an optional `summaries_enabled` boolean and an optional `categorization_enabled` boolean, at least one of which SHALL be supplied. An absent field keeps its stored value. `summaries_enabled` `true` requires AI summaries on, as `source-summaries` describes. `categorization_enabled` `true` requires AI categorization on, as `source-categorization` describes. It SHALL change only those settings, leaving the playlist's other fields and its video records as they were, and SHALL return the updated playlist. Setting the values the playlist already has SHALL succeed without changing anything. A new reconcile interval SHALL apply from the next scheduled reconcile on: when the playlist's pending recurring reconcile is due later than the update time plus the new interval, the system SHALL move it to the update time plus the new interval; otherwise the pending reconcile keeps its time. The update publishes no domain event.
+The system SHALL provide an HTTP endpoint that changes whether a previously created playlist, identified by its ID, is excluded from home, whether its unwatched count is hidden, its reconcile interval, whether its videos are summarized, whether they are categorized and/or whether it keeps removed videos, given an optional `exclude_from_home` boolean, an optional `hide_unwatched_count` boolean, an optional `reconcile_interval_minutes`, an optional `summaries_enabled` boolean, an optional `categorization_enabled` boolean and an optional `keep_removed_videos` boolean, at least one of which SHALL be supplied. An absent field keeps its stored value. `summaries_enabled` `true` requires AI summaries on, as `source-summaries` describes. `categorization_enabled` `true` requires AI categorization on, as `source-categorization` describes. It SHALL change only those settings, leaving the playlist's other fields and its video records as they were, and SHALL return the updated playlist. Setting the values the playlist already has SHALL succeed without changing anything. A new reconcile interval SHALL apply from the next scheduled reconcile on: when the playlist's pending recurring reconcile is due later than the update time plus the new interval, the system SHALL move it to the update time plus the new interval; otherwise the pending reconcile keeps its time. The update publishes no domain event.
 
 #### Scenario: Excluding a playlist from home
 - **WHEN** a request sets `exclude_from_home` to `true` on a playlist that is shown on home
@@ -263,6 +263,14 @@ The system SHALL provide an HTTP endpoint that changes whether a previously crea
 - **WHEN** AI, categories and categorization are on and a request supplies only `categorization_enabled` `true` for a playlist whose categorization is off
 - **THEN** the system stores the playlist with `categorization_enabled` `true`, returns it, and leaves its other fields and video records unchanged
 
+#### Scenario: Turning on keeping removed videos
+- **WHEN** a request supplies only `keep_removed_videos` `true` for a playlist that doesn't keep removed videos
+- **THEN** the system stores the playlist keeping removed videos, returns it with `keep_removed_videos` `true`, and leaves its other fields and video records unchanged
+
+#### Scenario: Turning off keeping removed videos
+- **WHEN** a request supplies only `keep_removed_videos` `false` for a playlist that keeps removed videos and has kept videos
+- **THEN** the system stores the playlist not keeping removed videos and returns it with `keep_removed_videos` `false`, leaving its video records unchanged until its next reconcile pass
+
 #### Scenario: Shortening the interval brings the pending reconcile forward
 - **WHEN** a playlist's pending recurring reconcile is due in 20 hours and a request changes its interval to 60 minutes
 - **THEN** the pending reconcile becomes due 60 minutes after the update
@@ -276,7 +284,7 @@ The system SHALL provide an HTTP endpoint that changes whether a previously crea
 - **THEN** the running reconcile, when it finishes, schedules the next one after the new interval
 
 #### Scenario: Setting the values the playlist already has
-- **WHEN** a request sets `exclude_from_home`, `hide_unwatched_count`, `reconcile_interval_minutes`, `summaries_enabled` and `categorization_enabled` to the values the playlist already has
+- **WHEN** a request sets `exclude_from_home`, `hide_unwatched_count`, `reconcile_interval_minutes`, `summaries_enabled`, `categorization_enabled` and `keep_removed_videos` to the values the playlist already has
 - **THEN** the system succeeds and returns the playlist unchanged
 
 #### Scenario: Unknown playlist
@@ -284,7 +292,7 @@ The system SHALL provide an HTTP endpoint that changes whether a previously crea
 - **THEN** the system makes no change and responds with not found and a meaningful error description
 
 #### Scenario: Nothing to update
-- **WHEN** a request supplies none of `exclude_from_home`, `hide_unwatched_count`, `reconcile_interval_minutes`, `summaries_enabled` and `categorization_enabled`
+- **WHEN** a request supplies none of `exclude_from_home`, `hide_unwatched_count`, `reconcile_interval_minutes`, `summaries_enabled`, `categorization_enabled` and `keep_removed_videos`
 - **THEN** the system makes no change and returns a bad request with a meaningful error description
 
 #### Scenario: Invalid exclude from home value
@@ -339,3 +347,18 @@ Each listed playlist SHALL include its count of favorite videos (`favorite_count
 #### Scenario: Playlist without favorites
 - **WHEN** a playlist has no favorite video
 - **THEN** it is listed with `favorite_count` 0
+
+### Requirement: Playlist Keeps Removed Videos Setting
+The system SHALL record, for each playlist, whether it keeps removed videos (`keep_removed_videos`): whether a downloaded video that leaves its YouTube playlist stays stored, as `playlist-reconciliation` describes. A newly created playlist, and every playlist stored before this setting existed, SHALL not keep removed videos. The created playlist's response and each listed playlist SHALL include `keep_removed_videos`.
+
+#### Scenario: Created playlist doesn't keep removed videos
+- **WHEN** a playlist is created
+- **THEN** it is stored and returned with `keep_removed_videos` `false`
+
+#### Scenario: Listed playlist keeping removed videos
+- **WHEN** a playlist keeps removed videos
+- **THEN** the list of playlists returns it with `keep_removed_videos` `true`
+
+#### Scenario: Playlists existing before the upgrade
+- **WHEN** the system starts on a database whose playlists were stored before this setting existed
+- **THEN** every such playlist has `keep_removed_videos` `false`
