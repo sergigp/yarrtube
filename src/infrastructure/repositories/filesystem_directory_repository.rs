@@ -105,6 +105,58 @@ fn canonicalize(path: &Path) -> anyhow::Result<Option<PathBuf>> {
 }
 
 #[cfg(test)]
+#[derive(Default)]
+pub struct FakeDirectoryRepository {
+    /// Each listable directory's path mapped to its immediate subdirectory
+    /// names. A path absent from the map is "nothing listable here"
+    /// (`Ok(None)`), exactly as the filesystem adapter reports a missing
+    /// directory, a regular file, or a path escaping the videos root.
+    pub directories: std::collections::HashMap<String, Vec<String>>,
+    pub failure: Option<String>,
+}
+
+#[cfg(test)]
+impl FakeDirectoryRepository {
+    pub fn with_directories(directories: &[(&str, &[&str])]) -> Self {
+        Self {
+            directories: directories
+                .iter()
+                .map(|(path, subdirectories)| {
+                    (
+                        (*path).to_string(),
+                        subdirectories.iter().map(|s| (*s).to_string()).collect(),
+                    )
+                })
+                .collect(),
+            failure: None,
+        }
+    }
+
+    pub fn failing(message: &str) -> Self {
+        Self {
+            directories: std::collections::HashMap::new(),
+            failure: Some(message.to_string()),
+        }
+    }
+}
+
+#[cfg(test)]
+impl DirectoryRepository for FakeDirectoryRepository {
+    fn list(&self, path: &DirectoryPath) -> anyhow::Result<Option<Directory>> {
+        if let Some(message) = &self.failure {
+            return Err(anyhow::anyhow!("{message}"));
+        }
+        Ok(self
+            .directories
+            .get(path.as_str())
+            .map(|subdirectories| Directory {
+                path: path.clone(),
+                subdirectories: subdirectories.clone(),
+            }))
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::infrastructure::shared::ytdlp::test_support::unique_temp_dir;
@@ -238,57 +290,5 @@ mod tests {
 
         assert_eq!(directory.subdirectories, vec!["music".to_string()]);
         std::fs::remove_dir_all(&root).unwrap();
-    }
-}
-
-#[cfg(test)]
-#[derive(Default)]
-pub struct FakeDirectoryRepository {
-    /// Each listable directory's path mapped to its immediate subdirectory
-    /// names. A path absent from the map is "nothing listable here"
-    /// (`Ok(None)`), exactly as the filesystem adapter reports a missing
-    /// directory, a regular file, or a path escaping the videos root.
-    pub directories: std::collections::HashMap<String, Vec<String>>,
-    pub failure: Option<String>,
-}
-
-#[cfg(test)]
-impl FakeDirectoryRepository {
-    pub fn with_directories(directories: &[(&str, &[&str])]) -> Self {
-        Self {
-            directories: directories
-                .iter()
-                .map(|(path, subdirectories)| {
-                    (
-                        (*path).to_string(),
-                        subdirectories.iter().map(|s| (*s).to_string()).collect(),
-                    )
-                })
-                .collect(),
-            failure: None,
-        }
-    }
-
-    pub fn failing(message: &str) -> Self {
-        Self {
-            directories: std::collections::HashMap::new(),
-            failure: Some(message.to_string()),
-        }
-    }
-}
-
-#[cfg(test)]
-impl DirectoryRepository for FakeDirectoryRepository {
-    fn list(&self, path: &DirectoryPath) -> anyhow::Result<Option<Directory>> {
-        if let Some(message) = &self.failure {
-            return Err(anyhow::anyhow!("{message}"));
-        }
-        Ok(self
-            .directories
-            .get(path.as_str())
-            .map(|subdirectories| Directory {
-                path: path.clone(),
-                subdirectories: subdirectories.clone(),
-            }))
     }
 }
